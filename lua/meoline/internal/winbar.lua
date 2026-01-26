@@ -3,12 +3,6 @@ local Theme = require('meoline.internal.theme')
 local H = setmetatable({}, { __index = require('meoline.internal.utils') })
 local Winbar = {}
 
----@class MeolineWinbarItem
----@field text       string  -- text to display
----@field icon?      string  -- icon preceding text
----@field icon_hl?   string  -- highlight group of icon
----@field on_click? fun(winnr:integer,n_clicks:integer,button:string) -- callback on click
-
 --------------------------------------------------------------------------------
 -- Main winbar -----------------------------------------------------------------
 --------------------------------------------------------------------------------
