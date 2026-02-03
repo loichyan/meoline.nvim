@@ -3,7 +3,7 @@ local Theme = require('meoline.internal.theme')
 local H = setmetatable({}, { __index = require('meoline.internal.utils') })
 local Tabline = {}
 
----@class __meoline_tabline_buftab
+---@class __meoline_tabline_item
 ---@field id integer
 ---@field name string
 ---@field label string
@@ -53,7 +53,7 @@ H.anchor_bufnr = {}
 -- Show buffers starting from the anchor, regardless of which buffer is active.
 H.force_anchor = false
 
----@param bufs __meoline_tabline_buftab[]
+---@param bufs __meoline_tabline_item[]
 H.make_buflist = function(bufs, maxwid)
   local trunc_on_click = "@v:lua.require'meoline.internal.tabline'.trunc_on_click@"
   local left_trunc, right_trunc = ' 󰄽 ', ' 󰄾 '
@@ -121,7 +121,7 @@ H.make_buflist = function(bufs, maxwid)
   return buflist
 end
 
----@param buf __meoline_tabline_buftab
+---@param buf __meoline_tabline_item
 H.make_buftab = function(buf)
   local buftab_on_click = "@v:lua.require'meoline.internal.tabline'.buftab_on_click@"
   local buftab, width = {}, 0
@@ -224,7 +224,7 @@ end
 
 H.list_bufs = function()
   if not H.listed_bufs then
-    local bufs = {} ---@type __meoline_tabline_buftab[]
+    local bufs = {} ---@type __meoline_tabline_item[]
     H.listed_bufs = bufs
     for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
       if vim.bo[bufnr].buflisted then
@@ -244,7 +244,7 @@ end
 H.next_idx = 1
 H.assigned_idx = {}
 
----@param bufs __meoline_tabline_buftab[]
+---@param bufs __meoline_tabline_item[]
 H.dedup_labels = function(bufs)
   local group_by_label = {}
 

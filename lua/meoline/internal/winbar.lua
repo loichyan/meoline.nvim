@@ -76,7 +76,7 @@ Winbar.item_on_click = setmetatable({}, {
 -- Helper functions ------------------------------------------------------------
 --------------------------------------------------------------------------------
 
----@type table<integer,MeolineWinbarItem[]>
+---@type table<integer,__meoline_winbar_item[]>
 H.items_per_win = {}
 H.update_winbar = function()
   local winnr = vim.api.nvim_get_current_win()
@@ -86,7 +86,7 @@ H.update_winbar = function()
   local bufnr = vim.api.nvim_win_get_buf(winnr)
   if not vim.api.nvim_buf_is_valid(bufnr) then return end
 
-  local items = Config.winbar_items(bufnr)
+  local items = H.winbar_items(bufnr)
   local wo, bar = vim.wo[winnr], "%{%v:lua.require'meoline'.eval_winbar()%}"
   if not items and wo.winbar ~= '' then
     wo.winbar = ''
@@ -96,6 +96,56 @@ H.update_winbar = function()
 
   H.items_per_win[winnr] = items
   H.redraw_winbar()
+end
+
+H.winbar_items = function(bufnr)
+  if not Config.winbar_enable(bufnr) then return end
+  local items = {} ---@type __meoline_winbar_item[]
+
+  -- Path segments
+  local path = vim.api.nvim_buf_get_name(bufnr)
+  path = path == '' and '[No Name]' or vim.fn.fnamemodify(path, ':~:.')
+  local path_segments = vim.split(path, H.path_sep, { plain = true })
+  for i, segment in ipairs(path_segments) do
+    table.insert(items, {
+      text = segment,
+      on_click = function(_, _, button)
+        if button ~= 'l' then return end
+        Config.path_open(table.concat(path_segments, H.path_sep, 1, i))
+      end,
+    })
+  end
+  -- Add an icon to filename
+  do
+    local icon, icon_hl = Config.icon_get('file', path)
+    items[#items].icon = icon
+    items[#items].icon_hl = icon_hl
+  end
+
+  -- LSP symbols
+  local lsp_symbols = H.get_lsp_symbols(bufnr) or {}
+  for _, symbol in ipairs(lsp_symbols) do
+    local icon, icon_hl = Config.icon_get('lsp', symbol.type)
+    table.insert(items, {
+      text = symbol.name,
+      icon = icon,
+      icon_hl = icon_hl,
+      on_click = function(winnr, _, button)
+        if button ~= 'l' then return end
+        local start = symbol.scope.start
+        vim.api.nvim_win_set_cursor(winnr, { start.line, start.character })
+      end,
+    })
+  end
+
+  return items
+end
+
+H.get_lsp_symbols = function(bufnr)
+  local ok, navic = pcall(require, 'nvim-navic')
+  if not ok then return nil end
+  H.get_lsp_symbols = navic.get_data
+  return H.get_lsp_symbols(bufnr)
 end
 
 H.get_textwidth = function(bufnr)

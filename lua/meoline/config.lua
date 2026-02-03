@@ -1,12 +1,15 @@
 local H = setmetatable({}, { __index = require('meoline.internal.utils') })
 
----@class MeolineWinbarItem
+---@class __meoline_winbar_item
 ---@field text       string -- text to display
 ---@field icon?      string -- icon preceding text
 ---@field icon_hl?   string -- highlight group of icon
 ---@field on_click? fun(winnr:integer,n_clicks:integer,button:string) -- callback on click
 
 ---@class MeolineConfig
+---Function used to control whether 'winbar' should be displayed. By default,
+---'winbar' is only displayed on listed normal buffer.
+---@field winbar_enable fun(bufnr:integer):boolean
 ---Callback used to delete a buffer. By default, it uses `mini.bufremove` or
 ---`snacks.bufdelete`, whichever is available, and falls back to `nvim_buf_delete`
 ---otherwise.
@@ -17,11 +20,11 @@ local H = setmetatable({}, { __index = require('meoline.internal.utils') })
 ---Function used to get an icon and an optional highlight group. By default, it
 ---uses 'mini.icons' or 'nvim-web-devicons', whichever is available.
 ---@field icon_get fun(category:'filetype'|'file'|'lsp',name:string):string,string?
----Function used to fetch 'winbar' items. It should return a list of items to
----display in the 'winbar' or `nil` to completely hide the 'winbar'. By default,
----it uses `nvim-navic` to show symbols under the current cursor.
----@field winbar_items fun(bufnr:integer):MeolineWinbarItem[]|nil
 local Config = {}
+
+Config.winbar_enable = function(bufnr)
+  return vim.bo[bufnr].buflisted and vim.bo[bufnr].buftype == ''
+end
 
 Config.buf_delete = function(bufnr)
   local ok, minibufrm, snacksbufdel
@@ -71,56 +74,6 @@ H.default_icon_get = function()
       error('unknown category: ' .. category)
     end
   end
-end
-
-Config.winbar_items = function(bufnr)
-  if not vim.bo[bufnr].buflisted or vim.bo[bufnr].buftype ~= '' then return end
-  local items = {} ---@type MeolineWinbarItem[]
-
-  -- Path segments
-  local path = vim.api.nvim_buf_get_name(bufnr)
-  path = path == '' and '[No Name]' or vim.fn.fnamemodify(path, ':~:.')
-  local path_segments = vim.split(path, H.path_sep, { plain = true })
-  for i, segment in ipairs(path_segments) do
-    table.insert(items, {
-      text = segment,
-      on_click = function(_, _, button)
-        if button ~= 'l' then return end
-        Config.path_open(table.concat(path_segments, H.path_sep, 1, i))
-      end,
-    })
-  end
-  -- Add an icon to filename
-  do
-    local icon, icon_hl = Config.icon_get('file', path)
-    items[#items].icon = icon
-    items[#items].icon_hl = icon_hl
-  end
-
-  -- LSP symbols
-  local lsp_symbols = H.get_lsp_symbols(bufnr) or {}
-  for _, symbol in ipairs(lsp_symbols) do
-    local icon, icon_hl = Config.icon_get('lsp', symbol.type)
-    table.insert(items, {
-      text = symbol.name,
-      icon = icon,
-      icon_hl = icon_hl,
-      on_click = function(winnr, _, button)
-        if button ~= 'l' then return end
-        local start = symbol.scope.start
-        vim.api.nvim_win_set_cursor(winnr, { start.line, start.character })
-      end,
-    })
-  end
-
-  return items
-end
-
-H.get_lsp_symbols = function(bufnr)
-  local ok, navic = pcall(require, 'nvim-navic')
-  if not ok then return nil end
-  H.get_lsp_symbols = navic.get_data
-  return H.get_lsp_symbols(bufnr)
 end
 
 return Config
