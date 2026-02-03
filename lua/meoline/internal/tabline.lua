@@ -224,7 +224,7 @@ end
 
 H.list_bufs = function()
   if not H.listed_bufs then
-    local bufs = {} ---@type __meoline_buftab[]
+    local bufs = {} ---@type __meoline_tabline_buftab[]
     H.listed_bufs = bufs
     for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
       if vim.bo[bufnr].buflisted then
@@ -244,7 +244,7 @@ end
 H.next_idx = 1
 H.assigned_idx = {}
 
----@param bufs __meoline_buftab[]
+---@param bufs __meoline_tabline_buftab[]
 H.dedup_labels = function(bufs)
   local group_by_label = {}
 
@@ -260,7 +260,7 @@ H.dedup_labels = function(bufs)
       for _, buf in ipairs(group) do
         local new_label
         if buf.name == '' then
-          -- Suffix unnamed buffer with an unique index
+          -- Suffix unnamed buffer with a unique index
           if not H.assigned_idx[buf.id] then
             H.assigned_idx[buf.id] = H.next_idx
             H.next_idx = H.next_idx + 1

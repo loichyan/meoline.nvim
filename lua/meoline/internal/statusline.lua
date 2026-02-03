@@ -65,7 +65,7 @@ Statusline.eval = function()
     elseif bo.buftype == 'terminal' then -- show program name for terminals
       local basename = vim.fn.fnamemodify(bufname, ':t')
       section('stl_filename', basename)
-    else -- show fullpath and attributes for other buffers
+    else -- show full path and attributes for other buffers
       local filename = vim.fn.fnamemodify(bufname, ':~:.')
       if not H.has_space(H.strwidth(filename), 0.25) then -- shorten path if too long
         filename = vim.fn.pathshorten(filename)
