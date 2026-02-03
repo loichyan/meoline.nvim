@@ -2,6 +2,9 @@
 
 Clean, minimalist, and silent statusline/tabline/winbar for Neovim.
 
+![showcase](https://loichyan.github.io/dotfiles/assets/meoline.jpg)
+[Information](https://github.com/loichyan/dotfiles/tree/snapshot#information)
+
 ## 📋 Requirements
 
 - the [latest stable Neovim](https://github.com/neovim/neovim/releases/latest)
