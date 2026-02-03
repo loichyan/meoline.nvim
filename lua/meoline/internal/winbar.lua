@@ -162,7 +162,7 @@ end
 H.autocmd = H.make_autocmd('meoline.winbar')
 
 H.autocmd({
-  event = { 'BufReadPost', 'BufFilePost', 'BufWritePost' },
+  event = { 'BufReadPost', 'BufFilePost', 'BufWritePost', 'BufWinEnter' },
   callback = H.update_winbar,
 })
 H.autocmd({
