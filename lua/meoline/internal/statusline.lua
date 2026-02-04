@@ -11,7 +11,7 @@ Statusline.eval = function()
   local stline = {}
 
   local section_joint = function(hl, ...) -- append with higroup surround
-    H.list_extend(stline, '%#', Theme.get_hl(hl), '#')
+    H.list_append(stline, '%#', Theme.get_hl(hl), '#')
     for _, val in ipairs({ ... }) do
       if val then
         val = tostring(val)
@@ -87,7 +87,7 @@ Statusline.eval = function()
   -- cmdline information --
   -------------------------
   if vim.o.cmdheight == 0 then
-    H.list_extend(stline, ' %#', Theme.get_hl('stl_showcmd'), '#%S%##')
+    H.list_append(stline, ' %#', Theme.get_hl('stl_showcmd'), '#%S%##')
 
     local current, total = H.searchcount()
     if current then section('stl_searchcount', ' ', current, '/', total) end

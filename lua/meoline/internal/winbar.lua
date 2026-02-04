@@ -43,17 +43,18 @@ Winbar.eval = function(winnr)
     local text_hl = is_item_active and active_symbol_hl or visible_symbol_hl
     local icon_hl = is_item_active and item.icon_hl or text_hl
 
-    winbar[#winbar + 1] = ' %T'
-    H.list_extend(winbar, '%##', H.escape(item.text), '#', text_hl, ' %#')
-    if icon then H.list_extend(winbar, '%##', H.escape(icon), '#', icon_hl, ' %#') end -- prepend icon if provided
-    H.list_extend(winbar, item_on_click, i, '%') -- make item clickable
+    local format = {}
+    if i > 1 then H.list_append(format, ' %##', separator, '%##') end -- no separator for the leftmost item
+    H.list_append(format, '%', i, item_on_click) -- make item clickable
+    if icon then H.list_append(format, ' %#', icon_hl, '#', H.escape(icon), '%##') end -- prepend icon if provided
+    H.list_append(format, ' %#', text_hl, '#', H.escape(item.text), '%##', ' %T') -- item label
 
-    if i > 1 then H.list_extend(winbar, '%##', separator, '%##') end -- not add separator for the leftmost item
+    H.list_extend_reverse(winbar, format)
   end
-  if trunc_at > 1 then H.list_extend(winbar, '%##', trunc_char, '%##') end
-  H.list_reverse(winbar) -- items are inserted in reverse order
-  winbar[#winbar + 1] = '%='
+  if trunc_at > 1 then H.list_append_reverse(winbar, '%##', trunc_char, '%##') end
 
+  H.list_reverse(winbar) -- items are inserted in reverse order
+  winbar[#winbar + 1] = '%<%='
   return table.concat(winbar)
 end
 

@@ -25,10 +25,17 @@ Utils.debounce = function(ms, f)
   end
 end
 
-Utils.list_extend = function(dst, ...) return Utils.list_concat(dst, { ... }) end
-Utils.list_concat = function(dst, src)
-  for _, val in ipairs(src) do
-    dst[#dst + 1] = val
+Utils.list_append = function(dst, ...) return Utils.list_extend(dst, { ... }) end
+Utils.list_append_reverse = function(dst, ...) return Utils.list_extend_reverse(dst, { ... }) end
+Utils.list_extend = function(dst, src)
+  for i = 1, #src, 1 do
+    dst[#dst + 1] = src[i]
+  end
+  return dst
+end
+Utils.list_extend_reverse = function(dst, src)
+  for i = #src, 1, -1 do
+    dst[#dst + 1] = src[i]
   end
   return dst
 end

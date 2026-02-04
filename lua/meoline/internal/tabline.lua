@@ -26,9 +26,9 @@ Tabline.eval = function()
   end
 
   local bufs = H.list_bufs()
-  if #bufs > 0 then H.list_concat(tabline, H.make_buflist(bufs, maxwid)) end
+  if #bufs > 0 then H.list_extend(tabline, H.make_buflist(bufs, maxwid)) end
   tabline[#tabline + 1] = '%='
-  if pagelist then H.list_concat(tabline, pagelist) end
+  if pagelist then H.list_extend(tabline, pagelist) end
 
   return table.concat(tabline)
 end
@@ -42,7 +42,7 @@ H.make_pagelist = function(tabpages)
     local hl = Theme.get_hl(tabpage == active_page and 'tbl_activepage' or 'tbl_hiddenpage')
     local label = tostring(tabnr)
     width = width + #label + 2
-    H.list_extend(pagelist, '%', tabpage, tabpage_on_click, '%#', hl, '# ', label, ' %##%T')
+    H.list_append(pagelist, '%', tabpage, tabpage_on_click, '%#', hl, '# ', label, ' %##%T')
   end
 
   return pagelist, width
@@ -58,8 +58,6 @@ H.make_buflist = function(bufs, maxwid)
   local trunc_on_click = "@v:lua.require'meoline.internal.tabline'.trunc_on_click@"
   local left_trunc, right_trunc = ' 󰄽 ', ' 󰄾 '
   maxwid = maxwid - 6 -- leave some space for truncate characters
-
-  local buflist = {}
 
   -- Update visibility
   local active_page, visible_bufs = vim.api.nvim_get_current_tabpage(), {}
@@ -80,6 +78,8 @@ H.make_buflist = function(bufs, maxwid)
   if H.force_anchor then active_idx = anchor_idx end
   if anchor_idx > active_idx then anchor_idx = active_idx end
 
+  local buflist = {}
+
   -- Insert buffers from the active buffer to the anchor (right to left)
   local start_idx = anchor_idx
   for i = active_idx, anchor_idx, -1 do
@@ -89,15 +89,13 @@ H.make_buflist = function(bufs, maxwid)
       break
     end
     maxwid = maxwid - tabwid
-    for j = #buftab, 1, -1 do
-      buflist[#buflist + 1] = buftab[j]
-    end
+    H.list_extend_reverse(buflist, buftab)
   end
   H.anchor_bufnr[active_page] = bufs[start_idx].id -- update anchor buffer to support pagination
 
-  if start_idx ~= 1 then
+  if start_idx > 1 then
     -- stylua: ignore
-    H.list_extend(buflist, '%##%T', left_trunc, '#', Theme.get_hl('tbl_trunc'), '%#', trunc_on_click, '%1')
+    H.list_append_reverse(buflist, '%2', trunc_on_click, '%#', Theme.get_hl('tbl_trunc'), '#', left_trunc, '%##%T')
   end
   H.list_reverse(buflist)
 
@@ -110,12 +108,12 @@ H.make_buflist = function(bufs, maxwid)
       break
     end
     maxwid = maxwid - tabwid
-    H.list_concat(buflist, buftab)
+    H.list_extend(buflist, buftab)
   end
 
-  if end_idx ~= #bufs then
+  if end_idx < #bufs then
     -- stylua: ignore
-    H.list_extend(buflist, '%2', trunc_on_click, '%#', Theme.get_hl('tbl_trunc'), '#', right_trunc, '%##%T')
+    H.list_append(buflist, '%2', trunc_on_click, '%#', Theme.get_hl('tbl_trunc'), '#', right_trunc, '%##%T')
   end
 
   return buflist
@@ -127,7 +125,7 @@ H.make_buftab = function(buf)
   local buftab, width = {}, 0
 
   local section_joint = function(hl, ...) -- append with higroup surround
-    H.list_extend(buftab, '%#', Theme.get_hl(hl), '#')
+    H.list_append(buftab, '%#', Theme.get_hl(hl), '#')
     for _, val in ipairs({ ... }) do
       if val then
         val = tostring(val)
@@ -145,7 +143,7 @@ H.make_buftab = function(buf)
 
   -- make it clickable
   local bufnr = buf.id
-  H.list_extend(buftab, '%', bufnr, buftab_on_click)
+  H.list_append(buftab, '%', bufnr, buftab_on_click)
 
   -----------------------
   -- buffer identifier --
