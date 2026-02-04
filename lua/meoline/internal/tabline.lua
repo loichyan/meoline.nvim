@@ -50,6 +50,7 @@ end
 
 -- The first buffer displayed in each page.
 H.anchor_bufnr = {}
+H.anchor_idx = {}
 -- Show buffers starting from the anchor, regardless of which buffer is active.
 H.force_anchor = false
 
@@ -59,7 +60,7 @@ H.make_buflist = function(bufs, maxwid)
   local left_trunc, right_trunc = ' 󰄽 ', ' 󰄾 '
   maxwid = maxwid - 6 -- leave some space for truncate characters
 
-  -- Update visibility
+  -- Check visibility
   local active_page, visible_bufs = vim.api.nvim_get_current_tabpage(), {}
   for _, winid in ipairs(vim.api.nvim_tabpage_list_wins(active_page)) do
     visible_bufs[vim.api.nvim_win_get_buf(winid)] = true
@@ -67,7 +68,9 @@ H.make_buflist = function(bufs, maxwid)
 
   -- Locate buffers
   local active_bufnr, anchor_bufnr = vim.api.nvim_get_current_buf(), H.anchor_bufnr[active_page]
-  local active_idx, anchor_idx = 1, 1
+  -- Last `anchor_idx` is taken if `anchor_bufnr` is invalid, which can prevent
+  -- surprising UI changes when the anchor buffer is removed.
+  local active_idx, anchor_idx = 1, math.min(H.anchor_idx[active_page] or 1, #bufs)
   for i, buf in ipairs(bufs) do
     buf.is_active = buf.id == active_bufnr
     buf.is_visible = visible_bufs[buf.id] == true
@@ -75,13 +78,13 @@ H.make_buflist = function(bufs, maxwid)
     if buf.id == anchor_bufnr then anchor_idx = i end
   end
 
+  -- When `force_anchor` is true, we do not show any buffers to the left of the
+  -- anchor buffer.
   if H.force_anchor then active_idx = anchor_idx end
   if anchor_idx > active_idx then anchor_idx = active_idx end
 
-  local buflist = {}
-
   -- Insert buffers from the active buffer to the anchor (right to left)
-  local start_idx = anchor_idx
+  local buflist_left, start_idx = {}, anchor_idx
   for i = active_idx, anchor_idx, -1 do
     local buftab, tabwid = H.make_buftab(bufs[i])
     if tabwid > maxwid then
@@ -89,18 +92,11 @@ H.make_buflist = function(bufs, maxwid)
       break
     end
     maxwid = maxwid - tabwid
-    H.list_extend_reverse(buflist, buftab)
+    H.list_extend_reverse(buflist_left, buftab)
   end
-  H.anchor_bufnr[active_page] = bufs[start_idx].id -- update anchor buffer to support pagination
-
-  if start_idx > 1 then
-    -- stylua: ignore
-    H.list_append_reverse(buflist, '%2', trunc_on_click, '%#', Theme.get_hl('tbl_trunc'), '#', left_trunc, '%##%T')
-  end
-  H.list_reverse(buflist)
 
   -- Insert buffers from the active buffer to the end (left to right)
-  local end_idx = #bufs
+  local buflist_right, end_idx = {}, #bufs
   for i = active_idx + 1, #bufs do
     local buftab, tabwid = H.make_buftab(bufs[i])
     if tabwid > maxwid then
@@ -108,13 +104,21 @@ H.make_buflist = function(bufs, maxwid)
       break
     end
     maxwid = maxwid - tabwid
-    H.list_extend(buflist, buftab)
+    H.list_extend(buflist_right, buftab)
   end
 
-  if end_idx < #bufs then
-    -- stylua: ignore
-    H.list_append(buflist, '%2', trunc_on_click, '%#', Theme.get_hl('tbl_trunc'), '#', right_trunc, '%##%T')
-  end
+  -- Update anchor buffer to support pagination.
+  H.anchor_bufnr[active_page] = bufs[start_idx].id
+  H.anchor_idx[active_page] = start_idx
+
+  -- Add truncate indicators if there are hidden buffer tabs.
+  local buflist = {}
+  -- stylua: ignore
+  if start_idx > 1 then H.list_append(buflist, '%1', trunc_on_click, '%#', Theme.get_hl('tbl_trunc'), '#', left_trunc, '%##%T') end
+  H.list_extend_reverse(buflist, buflist_left)
+  H.list_extend(buflist, buflist_right)
+  -- stylua: ignore
+  if end_idx < #bufs then H.list_append(buflist, '%2', trunc_on_click, '%#', Theme.get_hl('tbl_trunc'), '#', right_trunc, '%##%T') end
 
   return buflist
 end
@@ -200,15 +204,14 @@ Tabline.trunc_on_click = function(dir, _, button)
   if button ~= 'l' then return end
 
   local active_page, bufs = vim.api.nvim_get_current_tabpage(), H.list_bufs()
-  local anchor_bufnr, anchor_idx = H.anchor_bufnr[active_page], 1
-  for i, buf in ipairs(bufs) do
-    if buf.id == anchor_bufnr then anchor_idx = i end
-  end
+  local anchor_idx = H.anchor_idx[active_page]
 
   if dir == 1 then -- left
     H.anchor_bufnr[active_page] = bufs[anchor_idx - 1].id
+    H.anchor_idx[active_page] = anchor_idx - 1
   elseif dir == 2 then -- right
     H.anchor_bufnr[active_page] = bufs[anchor_idx + 1].id
+    H.anchor_idx[active_page] = anchor_idx + 1
   else
     error('invalid argument')
   end
