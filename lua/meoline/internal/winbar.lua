@@ -31,8 +31,8 @@ Winbar.eval = function(winnr)
     local item = items[i]
     local text, icon = item.text, item.icon
 
-    maxwid = maxwid - H.strwidth(text)
-    maxwid = maxwid - (icon and H.strwidth(icon) + 1 or 0)
+    if icon then maxwid = maxwid - H.strwidth(icon) end
+    if text then maxwid = maxwid - H.strwidth(text) end
     maxwid = maxwid - 3 -- separator and spaces
     if maxwid < 0 then
       trunc_at = i + 1
@@ -47,7 +47,8 @@ Winbar.eval = function(winnr)
     if i > 1 then H.list_append(format, ' %##', separator, '%##') end -- no separator for the leftmost item
     H.list_append(format, '%', i, item_on_click) -- make item clickable
     if icon then H.list_append(format, ' %#', icon_hl, '#', H.escape(icon), '%##') end -- prepend icon if provided
-    H.list_append(format, ' %#', text_hl, '#', H.escape(item.text), '%##', ' %T') -- item label
+    if text then H.list_append(format, ' %#', text_hl, '#', H.escape(item.text), '%##') end -- item label
+    format[#format + 1] = '%T' -- end of clickable marker
 
     H.list_extend_reverse(winbar, format)
   end

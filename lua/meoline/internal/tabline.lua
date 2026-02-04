@@ -15,19 +15,17 @@ local Tabline = {}
 --------------------------------------------------------------------------------
 
 Tabline.eval = function()
-  local tabline = {}
-  local maxwid = vim.o.columns
+  local tabline, maxwid = {}, vim.o.columns
+  local tabpages, bufs = vim.api.nvim_list_tabpages(), H.list_bufs()
 
-  local tabpages = vim.api.nvim_list_tabpages()
   local pagelist, pagelistwid
   if #tabpages > 1 then
     pagelist, pagelistwid = H.make_pagelist(tabpages)
     maxwid = maxwid - pagelistwid
   end
 
-  local bufs = H.list_bufs()
   if #bufs > 0 then H.list_extend(tabline, H.make_buflist(bufs, maxwid)) end
-  tabline[#tabline + 1] = '%='
+  tabline[#tabline + 1] = '%<%='
   if pagelist then H.list_extend(tabline, pagelist) end
 
   return table.concat(tabline)
@@ -84,27 +82,51 @@ H.make_buflist = function(bufs, maxwid)
   if anchor_idx > active_idx then anchor_idx = active_idx end
 
   -- Insert buffers from the active buffer to the anchor (right to left)
-  local buflist_left, start_idx = {}, anchor_idx
-  for i = active_idx, anchor_idx, -1 do
-    local buftab, tabwid = H.make_buftab(bufs[i])
-    if tabwid > maxwid then
-      start_idx = i + 1
-      break
-    end
-    maxwid = maxwid - tabwid
+  local buflist_left, start_idx = {}, active_idx
+  local has_left_space = true -- use this flag to avoid duplicate `make_buftab()` call
+  do -- show active buffer anyway
+    local buftab, tabwid = H.make_buftab(bufs[start_idx])
     H.list_extend_reverse(buflist_left, buftab)
+    maxwid = maxwid - tabwid
+    has_left_space = maxwid > 0
   end
+  if has_left_space then
+    while start_idx > anchor_idx do
+      local i = start_idx - 1
+      local buftab, tabwid = H.make_buftab(bufs[i])
+      -- no truncate indicator for the leftmost tab
+      if tabwid > maxwid and (i > 1 or tabwid > maxwid - 3) then
+        has_left_space = false
+        break
+      end
+      maxwid, start_idx = maxwid - tabwid, i
+      H.list_extend_reverse(buflist_left, buftab)
+    end
+  end
+  if start_idx == 1 then maxwid = maxwid + 3 end
 
   -- Insert buffers from the active buffer to the end (left to right)
-  local buflist_right, end_idx = {}, #bufs
-  for i = active_idx + 1, #bufs do
+  local buflist_right, end_idx = {}, active_idx
+  while end_idx < #bufs do
+    local i = end_idx + 1
     local buftab, tabwid = H.make_buftab(bufs[i])
-    if tabwid > maxwid then
-      end_idx = i - 1
-      break
-    end
-    maxwid = maxwid - tabwid
+    -- no truncate indicator for right leftmost tab
+    if tabwid > maxwid and (i < #bufs or tabwid > maxwid - 3) then break end
+    maxwid, end_idx = maxwid - tabwid, i
     H.list_extend(buflist_right, buftab)
+  end
+  if end_idx == #bufs then maxwid = maxwid + 3 end
+
+  -- If there is still space, swipe the tabline to the left to fill the empty
+  -- space on the right.
+  if has_left_space and end_idx == #bufs and not H.force_anchor then
+    while start_idx > 1 do
+      local i = start_idx - 1
+      local buftab, tabwid = H.make_buftab(bufs[i])
+      if tabwid > maxwid and (i > 1 or tabwid > maxwid - 3) then break end
+      maxwid, start_idx = maxwid - tabwid, start_idx - 1
+      H.list_extend_reverse(buflist_left, buftab)
+    end
   end
 
   -- Update anchor buffer to support pagination.
@@ -174,7 +196,7 @@ H.make_buftab = function(buf)
     end
   end
 
-  buftab[#buftab + 1] = '%T ' -- end of clickable label
+  buftab[#buftab + 1] = '%T ' -- end of clickable marker
   return buftab, width + 1
 end
 
