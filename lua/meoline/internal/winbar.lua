@@ -1,12 +1,20 @@
 local Config = require('meoline.config')
-local Theme = require('meoline.internal.theme')
-local H = setmetatable({}, { __index = require('meoline.internal.utils') })
+local Component = require('meoline.internal.component')
+
 local Winbar = {}
+local H = setmetatable({}, { __index = require('meoline.internal.utils') })
+
+---@class __meoline_winbar_item
+---@field text       string -- text to display
+---@field icon?      string -- icon preceding text
+---@field icon_hl?   string -- highlight group of icon
+---@field on_click? fun(mod:string,button:string,n_clicks:integer) -- callback on click
 
 --------------------------------------------------------------------------------
 -- Main winbar -----------------------------------------------------------------
 --------------------------------------------------------------------------------
 
+H.trunc_char, H.separator = '', '>'
 Winbar.eval = function(winnr)
   winnr = winnr or vim.api.nvim_get_current_win()
   if not vim.api.nvim_win_is_valid(winnr) then return end
@@ -14,65 +22,55 @@ Winbar.eval = function(winnr)
   local items, bufnr = H.items_per_win[winnr], vim.api.nvim_win_get_buf(winnr)
   if not items or not vim.api.nvim_buf_is_valid(bufnr) then return '%=' end
 
-  local item_on_click = "@v:lua.require'meoline.internal.winbar'.item_on_click.w" .. winnr .. '@'
-  local trunc_char, separator = '  ', '󰥭'
-
   local winbar, maxwid = {}, vim.api.nvim_win_get_width(winnr)
   maxwid = math.min(maxwid, H.get_textwidth(bufnr) or 80) -- prevent winbar being to long
   maxwid = maxwid - 3 -- leave some space for truncate character
 
   local is_win_active = winnr == tonumber(vim.g.actual_curwin)
-  local active_symbol_hl = Theme.get_hl(is_win_active and 'wbr_active' or 'wbr_visible')
-  local visible_symbol_hl = Theme.get_hl(is_win_active and 'wbr_visible' or 'wbr_hidden')
+  local active_symbol_hl = is_win_active and 'wbr_active' or 'wbr_visible'
+  local visible_symbol_hl = is_win_active and 'wbr_visible' or 'wbr_hidden'
 
   -- Insert items from right to left, and truncate from left if no space.
-  local trunc_at = 1
+  local trunc = false
   for i = #items, 1, -1 do
     local item = items[i]
     local text, icon = item.text, item.icon
-
-    if icon then maxwid = maxwid - H.strwidth(icon) end
-    if text then maxwid = maxwid - H.strwidth(text) end
-    maxwid = maxwid - 3 -- separator and spaces
-    if maxwid < 0 then
-      trunc_at = i + 1
-      break
-    end
 
     local is_item_active = i == #items
     local text_hl = is_item_active and active_symbol_hl or visible_symbol_hl
     local icon_hl = is_item_active and item.icon_hl or text_hl
 
-    local format = {}
-    if i > 1 then H.list_append(format, ' %##', separator, '%##') end -- no separator for the leftmost item
-    H.list_append(format, '%', i, item_on_click) -- make item clickable
-    if icon then H.list_append(format, ' %#', icon_hl, '#', H.escape(icon), '%##') end -- prepend icon if provided
-    if text then H.list_append(format, ' %#', text_hl, '#', H.escape(item.text), '%##') end -- item label
-    format[#format + 1] = '%T' -- end of clickable marker
+    local compn = { on_click = { H.item_on_click_str, winnr, i } }
+    if icon then compn[#compn + 1] = { hl = icon_hl, ' ', icon } end
+    if text then compn[#compn + 1] = { hl = text_hl, ' ', item.text, ' ' } end
+    -- Add separator to non-leftmost items.
+    if i > 1 then compn = { { hl = 'wbr_separator', H.separator }, compn } end
 
-    H.list_extend_reverse(winbar, format)
+    local width = Component.width(compn)
+    if width > maxwid then
+      trunc = true
+      break
+    else
+      maxwid = maxwid - width
+      winbar[#winbar + 1] = compn
+    end
   end
-  if trunc_at > 1 then H.list_append_reverse(winbar, '%##', trunc_char, '%##') end
 
-  H.list_reverse(winbar) -- items are inserted in reverse order
-  winbar[#winbar + 1] = '%<%='
-  return table.concat(winbar)
+  if trunc then winbar[#winbar + 1] = { hl = 'wbr_trunc', ' ', H.trunc_char, ' ' } end
+
+  H.list_reverse(winbar) -- components are inserted in reverse order
+  return table.concat(Component.eval({}, winbar))
 end
 
 --------------------------------------------------------------------------------
 -- Callback Functions ----------------------------------------------------------
 --------------------------------------------------------------------------------
 
--- Usage: Winbar.item_on_click['w<winnr>'](item, n_clicks, button)
-Winbar.item_on_click = setmetatable({}, {
-  __index = function(_, key)
-    local winnr = tonumber(key:sub(2)) ---@cast winnr -nil
-    return function(i, n_clicks, button)
-      local on_click = H.items_per_win[winnr][i].on_click
-      if on_click then on_click(winnr, n_clicks, button) end
-    end
-  end,
-})
+H.item_on_click_str = "v:lua.require'meoline.internal.winbar'.item_on_click"
+Winbar.item_on_click = Component.make_callback(function(mod, button, n_clicks, winnr, i)
+  local on_click = H.items_per_win[winnr][i].on_click
+  if on_click then vim.api.nvim_win_call(winnr, function() on_click(mod, button, n_clicks) end) end
+end)
 
 --------------------------------------------------------------------------------
 -- Helper functions ------------------------------------------------------------
@@ -111,7 +109,7 @@ H.winbar_items = function(bufnr)
   for i, segment in ipairs(path_segments) do
     table.insert(items, {
       text = segment,
-      on_click = function(_, _, button)
+      on_click = function(_, button)
         if button ~= 'l' then return end
         Config.path_open(table.concat(path_segments, H.path_sep, 1, i))
       end,
@@ -132,10 +130,10 @@ H.winbar_items = function(bufnr)
       text = symbol.name,
       icon = icon,
       icon_hl = icon_hl,
-      on_click = function(winnr, _, button)
+      on_click = function(_, button)
         if button ~= 'l' then return end
         local start = symbol.scope.start
-        vim.api.nvim_win_set_cursor(winnr, { start.line, start.character })
+        vim.api.nvim_win_set_cursor(0, { start.line, start.character })
       end,
     })
   end

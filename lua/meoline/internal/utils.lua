@@ -1,7 +1,7 @@
 local Utils = {}
 
 ---@class __meoline_utils_autocmd: vim.api.keyset.create_autocmd
----@field event     string|string[]
+---@field event string|string[]
 ---@field debounce? integer
 
 Utils.path_sep = vim.fn.has('win32') == 1 and '\\' or '/'
@@ -26,15 +26,8 @@ Utils.debounce = function(ms, f)
 end
 
 Utils.list_append = function(dst, ...) return Utils.list_extend(dst, { ... }) end
-Utils.list_append_reverse = function(dst, ...) return Utils.list_extend_reverse(dst, { ... }) end
 Utils.list_extend = function(dst, src)
   for i = 1, #src, 1 do
-    dst[#dst + 1] = src[i]
-  end
-  return dst
-end
-Utils.list_extend_reverse = function(dst, src)
-  for i = #src, 1, -1 do
     dst[#dst + 1] = src[i]
   end
   return dst

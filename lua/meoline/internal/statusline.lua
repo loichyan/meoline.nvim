@@ -1,7 +1,9 @@
 local Config = require('meoline.config')
+local Component = require('meoline.internal.component')
 local Theme = require('meoline.internal.theme')
-local H = setmetatable({}, { __index = require('meoline.internal.utils') })
+
 local Statusline = {}
+local H = setmetatable({}, { __index = require('meoline.internal.utils') })
 
 --------------------------------------------------------------------------------
 -- Main statusline -------------------------------------------------------------
@@ -10,19 +12,10 @@ local Statusline = {}
 Statusline.eval = function()
   local stline = {}
 
-  local section_joint = function(hl, ...) -- append with higroup surround
-    H.list_append(stline, '%#', Theme.get_hl(hl), '#')
-    for _, val in ipairs({ ... }) do
-      if val then
-        val = tostring(val)
-        stline[#stline + 1] = H.escape(val)
-      end
-    end
-    stline[#stline + 1] = '%##'
-  end
-  local section = function(hl, ...)
+  local append = function(compn) stline[#stline + 1] = compn end
+  local section = function(compn)
     stline[#stline + 1] = ' '
-    section_joint(hl, ...)
+    stline[#stline + 1] = compn
   end
 
   ------------------------
@@ -30,21 +23,22 @@ Statusline.eval = function()
   ------------------------
   local mode = vim.fn.mode()
   local mode_hl = Theme.mode_higroups[mode]
-  section_joint(mode_hl, '┃')
+  append({ hl = mode_hl, '┃' })
 
   ---------------------------
   -- workspace information --
   ---------------------------
-  section('stl_workspace', vim.fn.fnamemodify(H.root, ':t'))
+  section({ hl = 'stl_workspace', vim.fn.fnamemodify(H.root, ':t') })
 
   local gitinfo = H.gitinfo
   if gitinfo ~= nil then
-    section('stl_gitinfo', '󰘬 ', gitinfo.head, gitinfo.in_progress and '|', gitinfo.in_progress)
+    local bar = gitinfo.in_progress and '|'
+    section({ hl = 'stl_gitinfo', '󰘬 ', gitinfo.head, bar, gitinfo.in_progress })
   end
 
   local diaginfo = H.diagnostic_counts
   for _, diag in ipairs(Theme.diagnostic_sections) do
-    if (diaginfo[diag[1]] or 0) > 0 then section(diag.hl, diag.icon, diaginfo[diag[1]]) end
+    if (diaginfo[diag[1]] or 0) > 0 then section({ hl = diag.hl, diag.icon, diaginfo[diag[1]] }) end
   end
 
   ----------------------
@@ -61,39 +55,39 @@ Statusline.eval = function()
     local bufname = vim.api.nvim_buf_get_name(file_bufnr)
 
     if bufname == '' then
-      section('stl_filename', '[No Name]')
+      section({ hl = 'std_filename', '[No Name]' })
     elseif bo.buftype == 'terminal' then -- show program name for terminals
       local basename = vim.fn.fnamemodify(bufname, ':t')
-      section('stl_filename', basename)
+      section({ hl = 'stl_filename', basename })
     else -- show full path and attributes for other buffers
       local filename = vim.fn.fnamemodify(bufname, ':~:.')
       if not H.has_space(H.strwidth(filename), 0.25) then -- shorten path if too long
         filename = vim.fn.pathshorten(filename)
       end
-      section('stl_filename', filename)
-      if not bo.modifiable then section_joint('stl_fileinfo', '[-]') end
-      if bo.readonly then section_joint('stl_fileinfo', '[RO]') end
+      section({ hl = 'stl_filename', filename })
+      if not bo.modifiable then append({ hl = 'stl_fileinfo', '[-]' }) end
+      if bo.readonly then append({ hl = 'stl_fileinfo', '[RO]' }) end
     end
   end
 
   local diffinfo = vim.b[file_bufnr].minidiff_summary or {}
   for _, diff in ipairs(Theme.diff_sections) do
-    if (diffinfo[diff[1]] or 0) > 0 then section(diff.hl, diff.icon, diffinfo[diff[1]]) end
+    if (diffinfo[diff[1]] or 0) > 0 then section({ hl = diff.hl, diff.icon, diffinfo[diff[1]] }) end
   end
 
-  stline[#stline + 1] = '%<%=' -- end of left sections
+  append({ raw = true, '%<%=' }) -- end of left sections
 
   -------------------------
   -- cmdline information --
   -------------------------
   if vim.o.cmdheight == 0 then
-    H.list_append(stline, ' %#', Theme.get_hl('stl_showcmd'), '#%S%##')
+    section({ hl = 'stl_showcmd', raw = true, '%S' })
 
     local current, total = H.searchcount()
-    if current then section('stl_searchcount', ' ', current, '/', total) end
+    if current then section({ hl = 'stl_searchcount', ' ', current, '/', total }) end
 
     local recording = vim.fn.reg_recording()
-    if recording ~= '' then section('stl_recording', '󰵝 ', recording) end
+    if recording ~= '' then section({ hl = 'stl_recording', '󰵝 ', recording }) end
   end
 
   ------------------------
@@ -103,7 +97,9 @@ Statusline.eval = function()
   local curline, curcol, totaline = vim.fn.line('.'), vim.fn.charcol('.'), vim.fn.line('$')
 
   local lspinfo = H.lsp_clients[bufnr]
-  if lspinfo and H.has_space(#lspinfo, 0.03) then section('stl_bufinfo', '󰰎 ', lspinfo) end
+  if lspinfo and H.has_space(#lspinfo, 0.03) then
+    section({ hl = 'stl_bufinfo', '󰰎 ', lspinfo })
+  end
 
   do
     local bo = vim.bo
@@ -115,32 +111,35 @@ Statusline.eval = function()
     local bufsize = H.bytesize(math.max(vim.fn.line2byte(totaline + 1) - 1, 0))
 
     if filetype == '' then
-      section('stl_bufinfo', icon, ' ', bufsize)
+      section({ hl = 'stl_bufinfo', icon, ' ', bufsize })
     elseif
       bo.buftype == '' -- show metadata of regular buffer
       and H.has_space(#encoding + #format + #bufsize, 0.15) -- not show if no space
     then
-      section('stl_bufinfo', icon, ' ', filetype, ' ', encoding, '[', format, ']', ' ', bufsize)
+      -- stylua: ignore
+      section({
+        hl = 'stl_bufinfo',
+        icon, ' ', filetype, ' ', encoding, '[', format, ']', ' ', bufsize
+      })
     else -- show only filetype for others
-      section('stl_bufinfo', icon, ' ', filetype)
+      section({ hl = 'stl_bufinfo', icon, ' ', filetype })
     end
   end
 
-  section(
-    'stl_location',
-    string.format('%2d', curcol),
-    '|',
-    curline == 1 and 'Top'
+  do
+    local colpos = string.format('%2d', curcol)
+    local linepos = curline == 1 and 'Top'
       or curline == totaline and 'Bot'
       or string.format('%2d%%', curline / totaline * 100)
-  )
+    section({ hl = 'stl_location', colpos, '|', linepos })
+  end
 
   ------------------------
   -- colored mode block --
   ------------------------
-  section(mode_hl, '┃')
+  section({ hl = mode_hl, '┃' })
 
-  return table.concat(stline)
+  return table.concat(Component.eval({}, stline))
 end
 
 --------------------------------------------------------------------------------

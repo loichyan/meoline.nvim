@@ -1,7 +1,9 @@
 local Config = require('meoline.config')
+local Component = require('meoline.internal.component')
 local Theme = require('meoline.internal.theme')
-local H = setmetatable({}, { __index = require('meoline.internal.utils') })
+
 local Tabline = {}
+local H = setmetatable({}, { __index = require('meoline.internal.utils') })
 
 ---@class __meoline_tabline_item
 ---@field id integer
@@ -16,34 +18,37 @@ local Tabline = {}
 
 Tabline.eval = function()
   local tabline, maxwid = {}, vim.o.columns
-  local tabpages, bufs = vim.api.nvim_list_tabpages(), H.list_bufs()
+  local pages, bufs = vim.api.nvim_list_tabpages(), H.list_bufs()
 
-  local pagelist, pagelistwid
-  if #tabpages > 1 then
-    pagelist, pagelistwid = H.make_pagelist(tabpages)
-    maxwid = maxwid - pagelistwid
+  local pagetabs, buftabs
+  if #pages > 1 then
+    pagetabs = H.make_pagetabs(pages)
+    maxwid = maxwid - Component.width(pagetabs)
   end
 
-  if #bufs > 0 then H.list_extend(tabline, H.make_buflist(bufs, maxwid)) end
-  tabline[#tabline + 1] = '%<%='
-  if pagelist then H.list_extend(tabline, pagelist) end
+  if #bufs > 0 then
+    buftabs = H.make_buftabs(bufs, maxwid)
+    H.list_extend(tabline, buftabs)
+  end
 
-  return table.concat(tabline)
+  tabline[#tabline + 1] = { raw = true, '%<%=' }
+  if pagetabs then H.list_extend(tabline, pagetabs) end
+
+  return table.concat(Component.eval({}, tabline))
 end
 
-H.make_pagelist = function(tabpages)
-  local tabpage_on_click = "@v:lua.require'meoline.internal.tabline'.tabpage_on_click@"
-  local pagelist, width = {}, 0
+H.make_pagetabs = function(pages)
+  local tabs = {}
 
   local active_page = vim.api.nvim_get_current_tabpage()
-  for tabnr, tabpage in ipairs(tabpages) do
-    local hl = Theme.get_hl(tabpage == active_page and 'tbl_activepage' or 'tbl_hiddenpage')
-    local label = tostring(tabnr)
-    width = width + #label + 2
-    H.list_append(pagelist, '%', tabpage, tabpage_on_click, '%#', hl, '# ', label, ' %##%T')
+  for tabnr, tabpage in ipairs(pages) do
+    local hl = tabpage == active_page and 'tbl_activepage' or 'tbl_hiddenpage'
+    local compn = { hl = hl, ' ', tostring(tabnr), ' ' }
+    compn.on_click = { H.pagetab_on_click_str, tabnr }
+    tabs[#tabs + 1] = compn
   end
 
-  return pagelist, width
+  return tabs
 end
 
 -- The first buffer displayed in each page.
@@ -53,8 +58,7 @@ H.anchor_idx = {}
 H.force_anchor = false
 
 ---@param bufs __meoline_tabline_item[]
-H.make_buflist = function(bufs, maxwid)
-  local trunc_on_click = "@v:lua.require'meoline.internal.tabline'.trunc_on_click@"
+H.make_buftabs = function(bufs, maxwid)
   local left_trunc, right_trunc = ' 󰄽 ', ' 󰄾 '
   maxwid = maxwid - 6 -- leave some space for truncate characters
 
@@ -82,12 +86,12 @@ H.make_buflist = function(bufs, maxwid)
   if anchor_idx > active_idx then anchor_idx = active_idx end
 
   -- Insert buffers from the active buffer to the anchor (right to left)
-  local buflist_left, start_idx = {}, active_idx
+  local buftabs_left, start_idx = {}, active_idx
   local has_left_space = true -- use this flag to avoid duplicate `make_buftab()` call
   do -- show active buffer anyway
     local buftab, tabwid = H.make_buftab(bufs[start_idx])
-    H.list_extend_reverse(buflist_left, buftab)
     maxwid = maxwid - tabwid
+    buftabs_left[#buftabs_left + 1] = buftab
     has_left_space = maxwid > 0
   end
   if has_left_space then
@@ -100,20 +104,20 @@ H.make_buflist = function(bufs, maxwid)
         break
       end
       maxwid, start_idx = maxwid - tabwid, i
-      H.list_extend_reverse(buflist_left, buftab)
+      buftabs_left[#buftabs_left + 1] = buftab
     end
   end
   if start_idx == 1 then maxwid = maxwid + 3 end
 
   -- Insert buffers from the active buffer to the end (left to right)
-  local buflist_right, end_idx = {}, active_idx
+  local buftabs_right, end_idx = {}, active_idx
   while end_idx < #bufs do
     local i = end_idx + 1
     local buftab, tabwid = H.make_buftab(bufs[i])
     -- no truncate indicator for right leftmost tab
     if tabwid > maxwid and (i < #bufs or tabwid > maxwid - 3) then break end
     maxwid, end_idx = maxwid - tabwid, i
-    H.list_extend(buflist_right, buftab)
+    buftabs_right[#buftabs_right + 1] = buftab
   end
   if end_idx == #bufs then maxwid = maxwid + 3 end
 
@@ -125,7 +129,7 @@ H.make_buflist = function(bufs, maxwid)
       local buftab, tabwid = H.make_buftab(bufs[i])
       if tabwid > maxwid and (i > 1 or tabwid > maxwid - 3) then break end
       maxwid, start_idx = maxwid - tabwid, start_idx - 1
-      H.list_extend_reverse(buflist_left, buftab)
+      buftabs_left[#buftabs_left + 1] = buftab
     end
   end
 
@@ -134,42 +138,32 @@ H.make_buflist = function(bufs, maxwid)
   H.anchor_idx[active_page] = start_idx
 
   -- Add truncate indicators if there are hidden buffer tabs.
-  local buflist = {}
-  -- stylua: ignore
-  if start_idx > 1 then H.list_append(buflist, '%1', trunc_on_click, '%#', Theme.get_hl('tbl_trunc'), '#', left_trunc, '%##%T') end
-  H.list_extend_reverse(buflist, buflist_left)
-  H.list_extend(buflist, buflist_right)
-  -- stylua: ignore
-  if end_idx < #bufs then H.list_append(buflist, '%2', trunc_on_click, '%#', Theme.get_hl('tbl_trunc'), '#', right_trunc, '%##%T') end
+  if start_idx > 1 then
+    local compn = { hl = 'tbl_trunc', on_click = { H.trunc_left_on_click_str }, left_trunc }
+    buftabs_left[#buftabs_left + 1] = compn
+  end
+  if end_idx < #bufs then
+    local compn = { hl = 'tbl_trunc', on_click = { H.trunc_right_on_click_str }, right_trunc }
+    buftabs_right[#buftabs_right + 1] = compn
+  end
 
-  return buflist
+  H.list_reverse(buftabs_left) -- left-hand side items are inserted in reverse order
+  H.list_extend(buftabs_left, buftabs_right)
+
+  return buftabs_left
 end
 
 ---@param buf __meoline_tabline_item
+---@return __meoline_component,integer
 H.make_buftab = function(buf)
-  local buftab_on_click = "@v:lua.require'meoline.internal.tabline'.buftab_on_click@"
-  local buftab, width = {}, 0
+  local buftab, bufnr = {}, buf.id
+  buftab.on_click = { H.buftab_on_click_str, bufnr }
 
-  local section_joint = function(hl, ...) -- append with higroup surround
-    H.list_append(buftab, '%#', Theme.get_hl(hl), '#')
-    for _, val in ipairs({ ... }) do
-      if val then
-        val = tostring(val)
-        buftab[#buftab + 1] = H.escape(val)
-        width = width + H.strwidth(val)
-      end
-    end
-    buftab[#buftab + 1] = '%##'
-  end
-  local section = function(hl, ...)
+  local append = function(compn) buftab[#buftab + 1] = compn end
+  local section = function(compn)
     buftab[#buftab + 1] = ' '
-    width = width + 1
-    section_joint(hl, ...)
+    buftab[#buftab + 1] = compn
   end
-
-  -- make it clickable
-  local bufnr = buf.id
-  H.list_append(buftab, '%', bufnr, buftab_on_click)
 
   -----------------------
   -- buffer identifier --
@@ -177,14 +171,13 @@ H.make_buftab = function(buf)
   local is_active, is_visible = buf.is_active, buf.is_visible
 
   local label_hl = is_active and 'tbl_active' or is_visible and 'tbl_visible' or 'tbl_hidden'
-  section_joint(label_hl, '│')
-
   local icon, icon_hl = Config.icon_get('file', buf.name)
-  section(is_visible and icon_hl or label_hl, icon)
-  section(label_hl, buf.label)
-
   local info_hl = label_hl .. 'info'
-  if vim.bo[bufnr].modified then section_joint(info_hl, '[+]') end
+
+  append({ hl = label_hl, '│' })
+  section({ hl = is_visible and icon_hl or label_hl, icon })
+  section({ hl = label_hl, buf.label })
+  if vim.bo[bufnr].modified then append({ hl = info_hl, '[+]' }) end
 
   ------------------------
   -- buffer diagnostics --
@@ -192,46 +185,58 @@ H.make_buftab = function(buf)
   local diaginfo = H.diagnostic_counts_per_buf[bufnr] or {}
   for _, diag in ipairs(Theme.diagnostic_sections) do
     if (diaginfo[diag[1]] or 0) > 0 then
-      section(is_visible and diag.hl or info_hl, diag.icon, diaginfo[diag[1]])
+      section({ hl = is_visible and diag.hl or info_hl, diag.icon, diaginfo[diag[1]] })
     end
   end
 
-  buftab[#buftab + 1] = '%T ' -- end of clickable marker
-  return buftab, width + 1
+  append(' ')
+  return buftab, Component.width(buftab)
 end
 
 --------------------------------------------------------------------------------
 -- Callback Functions ----------------------------------------------------------
 --------------------------------------------------------------------------------
 
-Tabline.tabpage_on_click = function(tabpage, _, button)
+H.pagetab_on_click_str = "v:lua.require'meoline.internal.tabline'.tabpage_on_click"
+Tabline.pagetab_on_click = Component.make_callback(function(_, button, _, tabpage)
   if button == 'l' then
     vim.api.nvim_set_current_tabpage(tabpage)
   elseif button == 'r' then
     vim.cmd.tabclose(vim.api.nvim_tabpage_get_number(tabpage))
   end
   H.redraw_tabline()
-end
+end)
 
-Tabline.buftab_on_click = function(bufnr, _, button)
+H.buftab_on_click_str = "v:lua.require'meoline.internal.tabline'.buftab_on_click"
+Tabline.buftab_on_click = Component.make_callback(function(_, button, _, bufnr)
   if button == 'l' then
     vim.api.nvim_win_set_buf(0, bufnr)
   elseif button == 'r' then
     require('meoline.config').buf_delete(bufnr)
   end
   H.redraw_tabline()
-end
+end)
 
-Tabline.trunc_on_click = function(dir, _, button)
+H.trunc_left_on_click_str = "v:lua.require'meoline.internal.tabline'.trunc_left_on_click"
+Tabline.trunc_left_on_click = Component.make_callback(function(_, button, _)
   if button ~= 'l' then return end
+  H.trunc_on_click(-1)
+end)
 
+H.trunc_right_on_click_str = "v:lua.require'meoline.internal.tabline'.trunc_right_on_click"
+Tabline.trunc_right_on_click = Component.make_callback(function(_, button, _)
+  if button ~= 'l' then return end
+  H.trunc_on_click(1)
+end)
+
+H.trunc_on_click = function(dir)
   local active_page, bufs = vim.api.nvim_get_current_tabpage(), H.list_bufs()
   local anchor_idx = H.anchor_idx[active_page]
 
-  if dir == 1 then -- left
+  if dir < 0 then -- left
     H.anchor_bufnr[active_page] = bufs[anchor_idx - 1].id
     H.anchor_idx[active_page] = anchor_idx - 1
-  elseif dir == 2 then -- right
+  elseif dir > 0 then -- right
     H.anchor_bufnr[active_page] = bufs[anchor_idx + 1].id
     H.anchor_idx[active_page] = anchor_idx + 1
   else

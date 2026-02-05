@@ -1,11 +1,5 @@
 local H = setmetatable({}, { __index = require('meoline.internal.utils') })
 
----@class __meoline_winbar_item
----@field text       string -- text to display
----@field icon?      string -- icon preceding text
----@field icon_hl?   string -- highlight group of icon
----@field on_click? fun(winnr:integer,n_clicks:integer,button:string) -- callback on click
-
 ---@class MeolineConfig
 ---Function used to control whether 'winbar' should be displayed. By default,
 ---'winbar' is only displayed on listed normal buffer.

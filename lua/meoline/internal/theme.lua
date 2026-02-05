@@ -1,5 +1,5 @@
 local Theme = {}
-local H = {}
+local H = setmetatable({}, { __index = require('meoline.internal.utils') })
 
 H.palette = nil -- palette to generate highlight groups
 H.defined_higroups = {} -- already generated higroups
