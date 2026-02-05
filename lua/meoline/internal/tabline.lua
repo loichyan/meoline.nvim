@@ -197,7 +197,7 @@ end
 -- Callback Functions ----------------------------------------------------------
 --------------------------------------------------------------------------------
 
-H.pagetab_on_click_str = "v:lua.require'meoline.internal.tabline'.tabpage_on_click"
+H.pagetab_on_click_str = "v:lua.require'meoline.internal.tabline'.pagetab_on_click"
 Tabline.pagetab_on_click = Component.make_callback(function(_, button, _, tabpage)
   if button == 'l' then
     vim.api.nvim_set_current_tabpage(tabpage)

@@ -14,7 +14,7 @@ local H = setmetatable({}, { __index = require('meoline.internal.utils') })
 -- Main winbar -----------------------------------------------------------------
 --------------------------------------------------------------------------------
 
-H.trunc_char, H.separator = '', '>'
+H.trunc_char, H.separator = '  ', '>'
 Winbar.eval = function(winnr)
   winnr = winnr or vim.api.nvim_get_current_win()
   if not vim.api.nvim_win_is_valid(winnr) then return end
@@ -23,8 +23,8 @@ Winbar.eval = function(winnr)
   if not items or not vim.api.nvim_buf_is_valid(bufnr) then return '%=' end
 
   local winbar, maxwid = {}, vim.api.nvim_win_get_width(winnr)
-  maxwid = math.min(maxwid, H.get_textwidth(bufnr) or 80) -- prevent winbar being to long
-  maxwid = maxwid - 3 -- leave some space for truncate character
+  local textoff = vim.fn.getwininfo(winnr)[1].textoff
+  maxwid = math.min(maxwid, H.get_textwidth(bufnr) + textoff) -- prevent winbar being to long
 
   local is_win_active = winnr == tonumber(vim.g.actual_curwin)
   local active_symbol_hl = is_win_active and 'wbr_active' or 'wbr_visible'
@@ -56,7 +56,15 @@ Winbar.eval = function(winnr)
     end
   end
 
-  if trunc then winbar[#winbar + 1] = { hl = 'wbr_trunc', ' ', H.trunc_char, ' ' } end
+  if trunc then
+    -- Remove leftmost items until we have enough space for the truncate indicator.
+    for i = #winbar, 1, -1 do
+      if maxwid >= 3 then break end
+      maxwid = maxwid + Component.width(winbar[i])
+      winbar[i] = nil
+    end
+    winbar[#winbar + 1] = { hl = 'wbr_trunc', H.trunc_char }
+  end
 
   H.list_reverse(winbar) -- components are inserted in reverse order
   return table.concat(Component.eval({}, winbar))
@@ -152,7 +160,7 @@ H.get_textwidth = function(bufnr)
   if not vim.api.nvim_buf_is_valid(bufnr) then return end
   local textwidth = vim.bo[bufnr].textwidth
   if textwidth == 0 then textwidth = vim.bo[bufnr].wrapmargin end
-  return textwidth ~= 0 and textwidth or nil
+  return textwidth ~= 0 and textwidth or 80
 end
 
 --------------------------------------------------------------------------------
