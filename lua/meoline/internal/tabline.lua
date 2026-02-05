@@ -57,21 +57,18 @@ H.anchor_idx = {}
 -- Show buffers starting from the anchor, regardless of which buffer is active.
 H.force_anchor = false
 
+H.trunc_left, H.trunc_right = ' 󰄽 ', ' 󰄾 '
 ---@param bufs __meoline_tabline_item[]
 H.make_buftabs = function(bufs, maxwid)
-  local left_trunc, right_trunc = ' 󰄽 ', ' 󰄾 '
-  maxwid = maxwid - 6 -- leave some space for truncate characters
-
   -- Check visibility
   local active_page, visible_bufs = vim.api.nvim_get_current_tabpage(), {}
   for _, winid in ipairs(vim.api.nvim_tabpage_list_wins(active_page)) do
     visible_bufs[vim.api.nvim_win_get_buf(winid)] = true
   end
 
-  -- Locate buffers
+  -- Last recently used `anchor_idx` is taken as fallback, which can prevent
+  -- surprising UI changes when the anchor buffer gets removed.
   local active_bufnr, anchor_bufnr = vim.api.nvim_get_current_buf(), H.anchor_bufnr[active_page]
-  -- Last `anchor_idx` is taken if `anchor_bufnr` is invalid, which can prevent
-  -- surprising UI changes when the anchor buffer is removed.
   local active_idx, anchor_idx = 1, math.min(H.anchor_idx[active_page] or 1, #bufs)
   for i, buf in ipairs(bufs) do
     buf.is_active = buf.id == active_bufnr
@@ -79,78 +76,101 @@ H.make_buftabs = function(bufs, maxwid)
     if buf.is_active then active_idx = i end
     if buf.id == anchor_bufnr then anchor_idx = i end
   end
-
-  -- When `force_anchor` is true, we do not show any buffers to the left of the
-  -- anchor buffer.
+  -- When `force_anchor` is true, hide buffers to the left of the anchor buffer.
   if H.force_anchor then active_idx = anchor_idx end
-  if anchor_idx > active_idx then anchor_idx = active_idx end
 
-  -- Insert buffers from the active buffer to the anchor (right to left)
-  local buftabs_left, start_idx = {}, active_idx
-  local has_left_space = true -- use this flag to avoid duplicate `make_buftab()` call
-  do -- show active buffer anyway
-    local buftab, tabwid = H.make_buftab(bufs[start_idx])
+  local tabs, tabs_left, tabs_right = {}, {}, {}
+  local add_tab = function(list, idx) -- add tab to a list
+    local buftab, tabwid = H.make_buftab(bufs[idx])
     maxwid = maxwid - tabwid
-    buftabs_left[#buftabs_left + 1] = buftab
-    has_left_space = maxwid > 0
+    list[#list + 1] = buftab
   end
-  if has_left_space then
-    while start_idx > anchor_idx do
-      local i = start_idx - 1
-      local buftab, tabwid = H.make_buftab(bufs[i])
-      -- no truncate indicator for the leftmost tab
-      if tabwid > maxwid and (i > 1 or tabwid > maxwid - 3) then
-        has_left_space = false
+
+  -- Insert the active buffer into `tabs` to prevent it being truncated. Note
+  -- that when `force_anchor` is set, this will actually prevent the truncation
+  -- of the anchor buffer, so the active buffer may still be truncated.
+  add_tab(tabs, active_idx)
+  -- First, we insert all buffers between the anchor buffer and the active
+  -- buffer. With this approach, we can avoid frequent scrolling of the tabline,
+  -- which can be annoying when navigating among tabs or when a tab is resized.
+  local start_idx, end_idx, total = active_idx - 1, active_idx + 1, #bufs
+  while maxwid > 0 and start_idx >= anchor_idx do
+    add_tab(tabs_left, start_idx)
+    start_idx = start_idx - 1
+  end
+  -- Then we insert as many tabs to the right of the active buffer as possible
+  -- to fill the blank space on the right.
+  while maxwid > 0 and end_idx <= total do
+    add_tab(tabs_right, end_idx)
+    end_idx = end_idx + 1
+  end
+  -- Finally, if there is still space on the right, we insert tabs to the left
+  -- of the anchor buffer so that the entire tabline is scrolled to the right.
+  -- However, in `force_anchor` mode, we do not do this, as it could break the
+  -- pagination state set by the user.
+  if not H.force_anchor then
+    while maxwid > 0 and start_idx >= 1 do
+      add_tab(tabs_left, start_idx)
+      start_idx = start_idx - 1
+    end
+  end
+
+  -- If there are invisible tabs, we need to reserve some space for the truncate
+  -- indicator.
+  local trunc_left, trunc_right = start_idx >= 1, end_idx <= total
+  if trunc_left then maxwid = maxwid - 3 end
+  if trunc_right then maxwid = maxwid - 3 end
+
+  -- Truncate a tablist when there is not enough space. In that case, `maxwid`
+  -- must be negative, so we remove or truncate child components from the edge
+  -- of `list` until `maxwid` is greater than or equal to zero.
+  local truncate_tabs = function(list, dir)
+    for i = #list, 1, -1 do
+      local child = list[i]
+      maxwid = maxwid + Component.width(child)
+      if maxwid > 0 then
+        Component.truncate(child, maxwid, dir)
+        maxwid = 0
         break
       end
-      maxwid, start_idx = maxwid - tabwid, i
-      buftabs_left[#buftabs_left + 1] = buftab
+      list[i] = nil
     end
   end
-  if start_idx == 1 then maxwid = maxwid + 3 end
-
-  -- Insert buffers from the active buffer to the end (left to right)
-  local buftabs_right, end_idx = {}, active_idx
-  while end_idx < #bufs do
-    local i = end_idx + 1
-    local buftab, tabwid = H.make_buftab(bufs[i])
-    -- no truncate indicator for right leftmost tab
-    if tabwid > maxwid and (i < #bufs or tabwid > maxwid - 3) then break end
-    maxwid, end_idx = maxwid - tabwid, i
-    buftabs_right[#buftabs_right + 1] = buftab
-  end
-  if end_idx == #bufs then maxwid = maxwid + 3 end
-
-  -- If there is still space, swipe the tabline to the left to fill the empty
-  -- space on the right.
-  if has_left_space and end_idx == #bufs and not H.force_anchor then
-    while start_idx > 1 do
-      local i = start_idx - 1
-      local buftab, tabwid = H.make_buftab(bufs[i])
-      if tabwid > maxwid and (i > 1 or tabwid > maxwid - 3) then break end
-      maxwid, start_idx = maxwid - tabwid, start_idx - 1
-      buftabs_left[#buftabs_left + 1] = buftab
+  -- We first try truncating on the right side to avoid truncation of the anchor
+  -- buffer.
+  if maxwid < 0 and #tabs_right > 0 then
+    if not trunc_right then
+      trunc_right, maxwid = true, maxwid - 3
     end
+    truncate_tabs(tabs_right, 1)
+  end
+  -- Then truncate on the left side if there is still not sufficient space. This
+  -- usually happens when the active buffer locates on the right edge.
+  if maxwid < 0 and #tabs_left > 0 then
+    -- Same as above.
+    if not trunc_left then
+      trunc_left, maxwid = true, maxwid - 3
+    end
+    truncate_tabs(tabs_left, -1)
   end
 
-  -- Update anchor buffer to support pagination.
-  H.anchor_bufnr[active_page] = bufs[start_idx].id
-  H.anchor_idx[active_page] = start_idx
+  -- Track the anchor buffer to support pagingation.
+  anchor_idx = active_idx - #tabs_left
+  H.anchor_bufnr[active_page] = bufs[anchor_idx].id
+  H.anchor_idx[active_page] = anchor_idx
 
-  -- Add truncate indicators if there are hidden buffer tabs.
-  if start_idx > 1 then
-    local compo = { hl = 'tbl_trunc', on_click = { H.trunc_left_on_click_str }, left_trunc }
-    buftabs_left[#buftabs_left + 1] = compo
+  -- Merge truncate indicators and all inserted tabs into a single component.
+  H.list_extend(tabs, tabs_left)
+  if trunc_left then
+    tabs[#tabs + 1] = { hl = 'tbl_trunc', on_click = { H.trunc_on_click_str, 1 }, H.trunc_left }
   end
-  if end_idx < #bufs then
-    local compo = { hl = 'tbl_trunc', on_click = { H.trunc_right_on_click_str }, right_trunc }
-    buftabs_right[#buftabs_right + 1] = compo
+  H.list_reverse(tabs) -- left-hand side items are inserted in reverse order
+  H.list_extend(tabs, tabs_right)
+  if trunc_right then
+    tabs[#tabs + 1] = { hl = 'tbl_trunc', on_click = { H.trunc_on_click_str, -1 }, H.trunc_right }
   end
 
-  H.list_reverse(buftabs_left) -- left-hand side items are inserted in reverse order
-  H.list_extend(buftabs_left, buftabs_right)
-
-  return buftabs_left
+  return tabs
 end
 
 ---@param buf __meoline_tabline_item
@@ -198,6 +218,7 @@ end
 --------------------------------------------------------------------------------
 
 H.pagetab_on_click_str = "v:lua.require'meoline.internal.tabline'.pagetab_on_click"
+---@private
 Tabline.pagetab_on_click = Component.make_callback(function(_, button, _, tabpage)
   if button == 'l' then
     vim.api.nvim_set_current_tabpage(tabpage)
@@ -208,6 +229,7 @@ Tabline.pagetab_on_click = Component.make_callback(function(_, button, _, tabpag
 end)
 
 H.buftab_on_click_str = "v:lua.require'meoline.internal.tabline'.buftab_on_click"
+---@private
 Tabline.buftab_on_click = Component.make_callback(function(_, button, _, bufnr)
   if button == 'l' then
     vim.api.nvim_win_set_buf(0, bufnr)
@@ -217,34 +239,17 @@ Tabline.buftab_on_click = Component.make_callback(function(_, button, _, bufnr)
   H.redraw_tabline()
 end)
 
-H.trunc_left_on_click_str = "v:lua.require'meoline.internal.tabline'.trunc_left_on_click"
-Tabline.trunc_left_on_click = Component.make_callback(function(_, button, _)
+H.trunc_on_click_str = "v:lua.require'meoline.internal.tabline'.trunc_on_click"
+---@private
+Tabline.trunc_on_click = Component.make_callback(function(_, button, _, dir)
   if button ~= 'l' then return end
-  H.trunc_on_click(-1)
-end)
-
-H.trunc_right_on_click_str = "v:lua.require'meoline.internal.tabline'.trunc_right_on_click"
-Tabline.trunc_right_on_click = Component.make_callback(function(_, button, _)
-  if button ~= 'l' then return end
-  H.trunc_on_click(1)
-end)
-
-H.trunc_on_click = function(dir)
   local active_page, bufs = vim.api.nvim_get_current_tabpage(), H.list_bufs()
-  local anchor_idx = H.anchor_idx[active_page]
-
-  if dir < 0 then -- left
-    H.anchor_bufnr[active_page] = bufs[anchor_idx - 1].id
-    H.anchor_idx[active_page] = anchor_idx - 1
-  elseif dir > 0 then -- right
-    H.anchor_bufnr[active_page] = bufs[anchor_idx + 1].id
-    H.anchor_idx[active_page] = anchor_idx + 1
-  else
-    error('invalid argument')
-  end
+  local anchor_idx = math.max(1, math.min(#bufs, H.anchor_idx[active_page] - dir))
+  H.anchor_bufnr[active_page] = bufs[anchor_idx].id
+  H.anchor_idx[active_page] = anchor_idx
   H.force_anchor = true
   H.redraw_tabline()
-end
+end)
 
 --------------------------------------------------------------------------------
 -- Helper functions ------------------------------------------------------------
