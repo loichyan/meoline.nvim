@@ -6,6 +6,38 @@ local Utils = {}
 
 Utils.path_sep = vim.fn.has('win32') == 1 and '\\' or '/'
 
+---Truncates a string by display width.
+---@param str string
+---@param maxwid integer
+---@param dir integer
+---@param fillchar? string
+---@return string,integer
+Utils.truncate_str = function(str, maxwid, dir, fillchar)
+  local strwidth, slice, strlen = Utils.strwidth, vim.fn.slice, vim.fn.strcharlen
+  local i, j, d = 0, strlen(str), strwidth(str) - maxwid
+
+  if dir < 0 then
+    while d > 0 do
+      i, d = i + 1, d - strwidth(slice(str, i, i + 1))
+    end
+  elseif dir > 0 then
+    while d > 0 do
+      j, d = j - 1, d - strwidth(slice(str, j - 1, j))
+    end
+  else
+    error('truncate from center is not supported')
+  end
+
+  if d > 0 then
+  elseif dir < 0 then
+    d, str = 0, string.rep(fillchar or ' ', -d) .. slice(str, i, j)
+  elseif dir > 0 then
+    d, str = 0, slice(str, i, j) .. string.rep(fillchar or ' ', -d)
+  end
+
+  return str, maxwid + d
+end
+
 ---@return fun(opts:__meoline_utils_autocmd)
 Utils.make_autocmd = function(group)
   local augroup = vim.api.nvim_create_augroup(group, { clear = true })

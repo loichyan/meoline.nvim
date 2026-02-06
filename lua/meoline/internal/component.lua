@@ -4,10 +4,11 @@ local Component = {}
 local H = setmetatable({}, { __index = require('meoline.internal.utils') })
 
 ---@class __meoline_component
----@field hl? string
----@field on_click? (string|integer)[]|string
----@field raw? boolean
----@field width? integer
+---@field hl? string                -- highlight group
+---@field on_click? string[]|string -- callback invoked on click
+---@field raw? boolean              -- prevent strings being escaped
+---@field width? integer            -- total display width
+---@field [...] __meoline_component|any
 
 ---Converts a component to a 'statusline' format string.
 ---@param component __meoline_component
@@ -24,6 +25,8 @@ Component.eval = function(component, res)
 
   local hl, on_click = component.hl, component.on_click
   if on_click then
+    -- Convert {callback, arg1, arg2}
+    --      to "%@callback.with'arg1'.with'arg2'"
     if type(on_click) == 'string' then on_click = { on_click } end
     list_append(res, '%@', on_click[1])
     for i = 2, #on_click do
@@ -33,12 +36,12 @@ Component.eval = function(component, res)
   end
   if hl then list_append(res, '%#', Theme.get_hl(hl), '#') end
 
-  local escape = not component.raw and H.escape or nil
+  local escape = not component.raw and H.escape or function(str) return str end
   for _, child in ipairs(component) do
     if type(child) == 'table' then
       eval(child, res)
     elseif child then
-      res[#res + 1] = escape and escape(tostring(child)) or tostring(child)
+      res[#res + 1] = escape(tostring(child))
     end
   end
 
@@ -53,19 +56,64 @@ end
 ---@return integer
 Component.width = function(component)
   if component.width then return component.width end
-  local strwidth, getwidth = H.strwidth, Component.width
+  local strwidth, compowidth = H.strwidth, Component.width
 
   local width = 0
   for _, child in ipairs(component) do
     if type(child) == 'table' then
-      width = width + getwidth(child)
+      width = width + compowidth(child)
     elseif child then
       width = width + strwidth(tostring(child))
     end
   end
 
-  component.width = width
+  component.width = width -- cache calculated width
   return width
+end
+
+---Truncates a component by display width.
+---@param component __meoline_component
+---@param maxwid integer
+---@param dir integer
+---@param fillchar? string
+---@return __meoline_component,integer
+Component.truncate = function(component, maxwid, dir, fillchar)
+  local strwidth, truncate_str, truncate = H.strwidth, H.truncate_str, Component.truncate
+
+  local from, to, step
+  if dir > 0 then
+    from, to, step = 1, #component, 1
+  elseif dir < 0 then
+    from, to, step = #component, 1, -1
+  else
+    error('truncate from center is not supported')
+  end
+
+  -- From left to right (right to left), add each child component until we
+  -- exceed the max width.
+  local width = 0
+  for i = from, to, step do
+    local child, childwid = component[i], 0
+    if type(child) == 'table' then
+      component[i], childwid = truncate(child, maxwid, dir, fillchar)
+    elseif child then
+      local str = tostring(child)
+      childwid = strwidth(str)
+      if childwid > maxwid then
+        component[i], childwid = truncate_str(str, maxwid, dir, fillchar), maxwid
+      end
+    end
+
+    maxwid, width, from = maxwid - childwid, width + childwid, from + step
+    if maxwid <= 0 then break end
+  end
+  -- Then clear all rest children since no sufficient space.
+  for i = from, to, step do
+    component[i] = false
+  end
+
+  component.width = width -- update display width
+  return component, width
 end
 
 ---Creates a callback function that can be used by a component.
