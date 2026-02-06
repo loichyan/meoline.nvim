@@ -6,11 +6,11 @@ local Tabline = {}
 local H = setmetatable({}, { __index = require('meoline.internal.utils') })
 
 ---@class __meoline_tabline_item
----@field id integer
----@field name string
----@field label string
----@field is_active boolean
----@field is_visible boolean
+---@field id         integer -- bufnr
+---@field name       string  -- buffer name
+---@field label      string  -- unique label displayed
+---@field is_active  boolean -- whether is currently focused buffer
+---@field is_visible boolean -- whether is visible in current tagpage
 
 --------------------------------------------------------------------------------
 -- Main tabline ----------------------------------------------------------------
@@ -34,7 +34,7 @@ Tabline.eval = function()
   tabline[#tabline + 1] = { raw = true, '%<%=' }
   if pagetabs then H.list_extend(tabline, pagetabs) end
 
-  return table.concat(Component.eval({}, tabline))
+  return Component.eval_str(tabline)
 end
 
 H.make_pagetabs = function(pages)
@@ -43,9 +43,9 @@ H.make_pagetabs = function(pages)
   local active_page = vim.api.nvim_get_current_tabpage()
   for tabnr, tabpage in ipairs(pages) do
     local hl = tabpage == active_page and 'tbl_activepage' or 'tbl_hiddenpage'
-    local compn = { hl = hl, ' ', tostring(tabnr), ' ' }
-    compn.on_click = { H.pagetab_on_click_str, tabnr }
-    tabs[#tabs + 1] = compn
+    local compo = { hl = hl, ' ', tostring(tabnr), ' ' }
+    compo.on_click = { H.pagetab_on_click_str, tabnr }
+    tabs[#tabs + 1] = compo
   end
 
   return tabs
@@ -139,12 +139,12 @@ H.make_buftabs = function(bufs, maxwid)
 
   -- Add truncate indicators if there are hidden buffer tabs.
   if start_idx > 1 then
-    local compn = { hl = 'tbl_trunc', on_click = { H.trunc_left_on_click_str }, left_trunc }
-    buftabs_left[#buftabs_left + 1] = compn
+    local compo = { hl = 'tbl_trunc', on_click = { H.trunc_left_on_click_str }, left_trunc }
+    buftabs_left[#buftabs_left + 1] = compo
   end
   if end_idx < #bufs then
-    local compn = { hl = 'tbl_trunc', on_click = { H.trunc_right_on_click_str }, right_trunc }
-    buftabs_right[#buftabs_right + 1] = compn
+    local compo = { hl = 'tbl_trunc', on_click = { H.trunc_right_on_click_str }, right_trunc }
+    buftabs_right[#buftabs_right + 1] = compo
   end
 
   H.list_reverse(buftabs_left) -- left-hand side items are inserted in reverse order
@@ -159,10 +159,10 @@ H.make_buftab = function(buf)
   local buftab, bufnr = {}, buf.id
   buftab.on_click = { H.buftab_on_click_str, bufnr }
 
-  local append = function(compn) buftab[#buftab + 1] = compn end
-  local section = function(compn)
+  local append = function(compo) buftab[#buftab + 1] = compo end
+  local section = function(compo)
     buftab[#buftab + 1] = ' '
-    buftab[#buftab + 1] = compn
+    buftab[#buftab + 1] = compo
   end
 
   -----------------------

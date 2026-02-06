@@ -5,10 +5,10 @@ local Winbar = {}
 local H = setmetatable({}, { __index = require('meoline.internal.utils') })
 
 ---@class __meoline_winbar_item
----@field text       string -- text to display
----@field icon?      string -- icon preceding text
----@field icon_hl?   string -- highlight group of icon
----@field on_click? fun(mod:string,button:string,n_clicks:integer) -- callback on click
+---@field text      string -- text to display
+---@field icon?     string -- icon preceding text
+---@field icon_hl?  string -- highlight group of icon
+---@field on_click? fun(mod:string,button:string,n_clicks:integer)
 
 --------------------------------------------------------------------------------
 -- Main winbar -----------------------------------------------------------------
@@ -40,19 +40,19 @@ Winbar.eval = function(winnr)
     local text_hl = is_item_active and active_symbol_hl or visible_symbol_hl
     local icon_hl = is_item_active and item.icon_hl or text_hl
 
-    local compn = { on_click = { H.item_on_click_str, winnr, i } }
-    if icon then compn[#compn + 1] = { hl = icon_hl, ' ', icon } end
-    if text then compn[#compn + 1] = { hl = text_hl, ' ', item.text, ' ' } end
+    local compo = { on_click = { H.item_on_click_str, winnr, i } }
+    if icon then compo[#compo + 1] = { hl = icon_hl, ' ', icon } end
+    if text then compo[#compo + 1] = { hl = text_hl, ' ', item.text, ' ' } end
     -- Add separator to non-leftmost items.
-    if i > 1 then compn = { { hl = 'wbr_separator', H.separator }, compn } end
+    if i > 1 then compo = { { hl = 'wbr_separator', H.separator }, compo } end
 
-    local width = Component.width(compn)
+    local width = Component.width(compo)
     if width > maxwid then
       trunc = true
       break
     else
       maxwid = maxwid - width
-      winbar[#winbar + 1] = compn
+      winbar[#winbar + 1] = compo
     end
   end
 
@@ -67,7 +67,7 @@ Winbar.eval = function(winnr)
   end
 
   H.list_reverse(winbar) -- components are inserted in reverse order
-  return table.concat(Component.eval({}, winbar))
+  return Component.eval_str(winbar)
 end
 
 --------------------------------------------------------------------------------
@@ -75,6 +75,7 @@ end
 --------------------------------------------------------------------------------
 
 H.item_on_click_str = "v:lua.require'meoline.internal.winbar'.item_on_click"
+---@private
 Winbar.item_on_click = Component.make_callback(function(mod, button, n_clicks, winnr, i)
   local on_click = H.items_per_win[winnr][i].on_click
   if on_click then vim.api.nvim_win_call(winnr, function() on_click(mod, button, n_clicks) end) end
@@ -89,7 +90,7 @@ H.items_per_win = {}
 H.update_winbar = function()
   local winnr = vim.api.nvim_get_current_win()
   if not vim.api.nvim_win_is_valid(winnr) then return end
-  if vim.api.nvim_win_get_config(winnr).relative ~= '' then return end -- ignore floatings
+  if vim.api.nvim_win_get_config(winnr).relative ~= '' then return end -- ignore floating windows
 
   local bufnr = vim.api.nvim_win_get_buf(winnr)
   if not vim.api.nvim_buf_is_valid(bufnr) then return end

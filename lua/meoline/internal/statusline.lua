@@ -12,10 +12,10 @@ local H = setmetatable({}, { __index = require('meoline.internal.utils') })
 Statusline.eval = function()
   local stline = {}
 
-  local append = function(compn) stline[#stline + 1] = compn end
-  local section = function(compn)
+  local append = function(compo) stline[#stline + 1] = compo end
+  local section = function(compo)
     stline[#stline + 1] = ' '
-    stline[#stline + 1] = compn
+    stline[#stline + 1] = compo
   end
 
   ------------------------
@@ -61,7 +61,7 @@ Statusline.eval = function()
       section({ hl = 'stl_filename', basename })
     else -- show full path and attributes for other buffers
       local filename = vim.fn.fnamemodify(bufname, ':~:.')
-      if not H.has_space(H.strwidth(filename), 0.25) then -- shorten path if too long
+      if not H.fits_width(H.strwidth(filename), 0.25) then -- shorten path if too long
         filename = vim.fn.pathshorten(filename)
       end
       section({ hl = 'stl_filename', filename })
@@ -97,7 +97,7 @@ Statusline.eval = function()
   local curline, curcol, totaline = vim.fn.line('.'), vim.fn.charcol('.'), vim.fn.line('$')
 
   local lspinfo = H.lsp_clients[bufnr]
-  if lspinfo and H.has_space(#lspinfo, 0.03) then
+  if lspinfo and H.fits_width(#lspinfo, 0.03) then
     section({ hl = 'stl_bufinfo', '󰰎 ', lspinfo })
   end
 
@@ -112,9 +112,8 @@ Statusline.eval = function()
 
     if filetype == '' then
       section({ hl = 'stl_bufinfo', icon, ' ', bufsize })
-    elseif
-      bo.buftype == '' -- show metadata of regular buffer
-      and H.has_space(#encoding + #format + #bufsize, 0.15) -- not show if no space
+    elseif -- show metadata of regular buffer
+      bo.buftype == '' and H.fits_width(#encoding + #format + #bufsize, 0.15)
     then
       -- stylua: ignore
       section({
@@ -139,7 +138,7 @@ Statusline.eval = function()
   ------------------------
   section({ hl = mode_hl, '┃' })
 
-  return table.concat(Component.eval({}, stline))
+  return Component.eval_str(stline)
 end
 
 --------------------------------------------------------------------------------

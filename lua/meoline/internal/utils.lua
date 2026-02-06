@@ -27,7 +27,7 @@ end
 
 Utils.list_append = function(dst, ...) return Utils.list_extend(dst, { ... }) end
 Utils.list_extend = function(dst, src)
-  for i = 1, #src, 1 do
+  for i = 1, #src do
     dst[#dst + 1] = src[i]
   end
   return dst
@@ -43,7 +43,7 @@ end
 -- stylua: ignore start
 Utils.empty_or = function(a, b) return a ~= '' and a or b end
 Utils.escape = function(s) return string.gsub(s, '%%', '%%%%'), nil end
-Utils.has_space = function(len, percent) return (len / vim.o.columns) <= percent end
+Utils.fits_width = function(len, percent) return (len / vim.o.columns) <= percent end
 Utils.strwidth = vim.api.nvim_strwidth
 
 Utils.redraw_tabline = vim.schedule_wrap(function() vim.api.nvim__redraw({ tabline = true }) end)
