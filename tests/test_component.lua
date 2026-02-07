@@ -103,6 +103,8 @@ end
 T['truncate']['empty'] = function()
   eq(Component.truncate({}, 7, 1), { width = 0 })
   eq(Component.truncate({}, 7, -1), { width = 0 })
+  eq(Component.truncate({ '1', '2', '3' }, 0, 1), { false, false, false, width = 0 })
+  eq(Component.truncate({ '1', '2', '3' }, 0, -1), { false, false, false, width = 0 })
 end
 T['truncate']['do nothing if too short'] = function()
   eq(Component.truncate({ '123' }, 7, 1), { '123', width = 3 })

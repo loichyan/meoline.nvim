@@ -4,11 +4,11 @@ local Component = {}
 local H = setmetatable({}, { __index = require('meoline.internal.utils') })
 
 ---@class __meoline_component
----@field hl? string                -- highlight group
----@field on_click? string[]|string -- callback invoked on click
----@field raw? boolean              -- prevent strings being escaped
----@field width? integer            -- total display width
----@field [...] __meoline_component|any
+---@field hl? string     -- highlight group
+---@field raw? boolean   -- prevent strings being escaped
+---@field width? integer -- total display width
+---@field on_click? (string|integer)[]|string -- callback invoked on click
+---@field [...] __meoline_component|any -- child components
 
 ---Converts a component to a 'statusline' format string.
 ---@param component __meoline_component
@@ -100,6 +100,7 @@ Component.truncate = function(component, maxwid, dir, fillchar)
       component[i], childwid = truncate_str(tostring(child), maxwid, dir, fillchar)
     end
 
+    if childwid == 0 then component[i] = false end
     if maxwid > childwid then
       width = width + childwid
       from, maxwid = from + step, maxwid - childwid

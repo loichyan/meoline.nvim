@@ -37,6 +37,8 @@ end
 T['truncate_str']['empty'] = function()
   eq({ Utils.truncate_str('', 7, 1) }, { '', 0 })
   eq({ Utils.truncate_str('', 7, -1) }, { '', 0 })
+  eq({ Utils.truncate_str('123', 0, 1) }, { '', 0 })
+  eq({ Utils.truncate_str('123', 0, -1) }, { '', 0 })
 end
 T['truncate_str']['do nothing if too short'] = function()
   eq({ Utils.truncate_str('123', 7, 1) }, { '123', 3 })
