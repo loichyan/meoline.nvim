@@ -122,8 +122,8 @@ H.make_buftabs = function(bufs, maxwid)
   if trunc_right then maxwid = maxwid - 3 end
 
   -- Truncate a tablist when there is not enough space. In that case, `maxwid`
-  -- must be negative, so we remove or truncate child components from the edge
-  -- of `list` until `maxwid` is greater than or equal to zero.
+  -- must be negative, so we remove or truncate leftmost (or rightmost) child
+  -- components from `list` until `maxwid` is greater than or equal to zero.
   local truncate_tabs = function(list, dir)
     for i = #list, 1, -1 do
       local child = list[i]

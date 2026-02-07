@@ -14,28 +14,41 @@ Utils.path_sep = vim.fn.has('win32') == 1 and '\\' or '/'
 ---@return string,integer
 Utils.truncate_str = function(str, maxwid, dir, fillchar)
   local strwidth, slice, strlen = Utils.strwidth, vim.fn.slice, vim.fn.strcharlen
-  local i, j, d = 0, strlen(str), strwidth(str) - maxwid
 
+  local len = strlen(str)
+  local from, to, step
   if dir < 0 then
-    while d > 0 do
-      i, d = i + 1, d - strwidth(slice(str, i, i + 1))
-    end
+    from, to, step = len - 1, 0, -1
   elseif dir > 0 then
-    while d > 0 do
-      j, d = j - 1, d - strwidth(slice(str, j - 1, j))
-    end
+    from, to, step = 0, len - 1, 1
   else
     error('truncate from center is not supported')
   end
 
-  if d > 0 then
-  elseif dir < 0 then
-    d, str = 0, string.rep(fillchar or ' ', -d) .. slice(str, i, j)
-  elseif dir > 0 then
-    d, str = 0, slice(str, i, j) .. string.rep(fillchar or ' ', -d)
+  -- From left to right (or right to left), add each character until we exceed
+  -- the max width.
+  local width = 0
+  for i = from, to, step do
+    local charwid = strwidth(slice(str, i, i + 1))
+    if maxwid > charwid then
+      width = width + charwid
+      from, maxwid = from + step, maxwid - charwid
+    elseif maxwid == charwid then -- fit maxwidth precisely
+      str = dir < 0 and slice(str, from, len) or slice(str, 0, from + 1)
+      width = width + maxwid
+      break
+    elseif dir < 0 then -- if character is too wide, drop it and fill the blank
+      str = string.rep(fillchar or ' ', maxwid) .. slice(str, from + 1, len)
+      width = width + maxwid
+      break
+    elseif dir > 0 then -- ditto
+      str = slice(str, 0, from) .. string.rep(fillchar or ' ', maxwid)
+      width = width + maxwid
+      break
+    end
   end
 
-  return str, maxwid + d
+  return str, width
 end
 
 ---@return fun(opts:__meoline_utils_autocmd)
@@ -66,7 +79,7 @@ Utils.list_extend = function(dst, src)
 end
 Utils.list_reverse = function(dst)
   local n = #dst
-  for i = 1, n / 2 do
+  for i = 1, math.floor(n / 2) do
     dst[i], dst[n - i + 1] = dst[n - i + 1], dst[i]
   end
   return dst

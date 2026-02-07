@@ -1,6 +1,7 @@
 local new_set, expect = MiniTest.new_set, MiniTest.expect
 local eq = expect.equality
 
+local Utils
 local T = new_set({
   hooks = {
     pre_once = function()
@@ -13,20 +14,35 @@ local T = new_set({
 -- Utils.truncate_str ----------------------------------------------------------
 T['truncate_str'] = new_set()
 T['truncate_str']['left with ascii'] = function()
-  eq(Utils.truncate_str('123456789', 7, -1), '3456789')
-  eq(Utils.truncate_str('123456789', 7, -1, '#'), '3456789')
+  eq({ Utils.truncate_str('123456789', 1, -1) }, { '9', 1 })
+  eq({ Utils.truncate_str('123456789', 7, -1) }, { '3456789', 7 })
+  eq({ Utils.truncate_str('123456789', 7, -1, '#') }, { '3456789', 7 })
 end
 T['truncate_str']['right with ascii'] = function()
-  eq(Utils.truncate_str('123456789', 7, 1), '1234567')
-  eq(Utils.truncate_str('123456789', 7, 1, '#'), '1234567')
+  eq({ Utils.truncate_str('123456789', 1, 1) }, { '1', 1 })
+  eq({ Utils.truncate_str('123456789', 7, 1) }, { '1234567', 7 })
+  eq({ Utils.truncate_str('123456789', 7, 1, '#') }, { '1234567', 7 })
 end
 T['truncate_str']['left with non-ascii'] = function()
-  eq(Utils.truncate_str('一二三四五六', 7, -1), ' 四五六')
-  eq(Utils.truncate_str('一二三四五六', 7, -1, '#'), '#四五六')
+  eq({ Utils.truncate_str('一二三四五六', 1, -1) }, { ' ', 1 })
+  eq({ Utils.truncate_str('一二三四五六', 7, -1) }, { ' 四五六', 7 })
+  eq({ Utils.truncate_str('一二三四五六', 7, -1, '#') }, { '#四五六', 7 })
 end
 T['truncate_str']['right with non-ascii'] = function()
-  eq(Utils.truncate_str('一二三四五六', 7, 1), '一二三 ')
-  eq(Utils.truncate_str('一二三四五六', 7, 1, '#'), '一二三#')
+  eq({ Utils.truncate_str('一二三四五六', 1, 1) }, { ' ', 1 })
+  eq({ Utils.truncate_str('一二三四五六', 7, 1) }, { '一二三 ', 7 })
+  eq({ Utils.truncate_str('一二三四五六', 7, 1, '#') }, { '一二三#', 7 })
+end
+
+T['truncate_str']['empty'] = function()
+  eq({ Utils.truncate_str('', 7, 1) }, { '', 0 })
+  eq({ Utils.truncate_str('', 7, -1) }, { '', 0 })
+end
+T['truncate_str']['do nothing if too short'] = function()
+  eq({ Utils.truncate_str('123', 7, 1) }, { '123', 3 })
+  eq({ Utils.truncate_str('123', 7, -1) }, { '123', 3 })
+  eq({ Utils.truncate_str('一二三', 7, 1) }, { '一二三', 6 })
+  eq({ Utils.truncate_str('一二三', 7, -1) }, { '一二三', 6 })
 end
 
 -- Utils.list_* ----------------------------------------------------------------

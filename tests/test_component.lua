@@ -1,6 +1,7 @@
 local new_set, expect = MiniTest.new_set, MiniTest.expect
 local eq = expect.equality
 
+local Component
 local T = new_set({
   hooks = {
     pre_once = function()
@@ -56,20 +57,24 @@ end
 -- Component.truncate ----------------------------------------------------------
 T['truncate'] = new_set()
 T['truncate']['ascii left'] = function()
+  eq(Component.truncate({ '123', '456', '789' }, 1, -1), { false, false, '9', width = 1 })
   eq(Component.truncate({ '123', '456', '789' }, 5, -1), { false, '56', '789', width = 5 })
   eq(Component.truncate({ '123', '456', '789' }, 7, -1), { '3', '456', '789', width = 7 })
   eq(Component.truncate({ '123', '456', '789' }, 7, -1, '#'), { '3', '456', '789', width = 7 })
 end
 T['truncate']['ascii right'] = function()
+  eq(Component.truncate({ '123', '456', '789' }, 1, 1), { '1', false, false, width = 1 })
   eq(Component.truncate({ '123', '456', '789' }, 5, 1), { '123', '45', false, width = 5 })
   eq(Component.truncate({ '123', '456', '789' }, 7, 1), { '123', '456', '7', width = 7 })
   eq(Component.truncate({ '123', '456', '789' }, 7, 1, '#'), { '123', '456', '7', width = 7 })
 end
 T['truncate']['non-ascii left'] = function()
+  eq(Component.truncate({ '一二三', '四五六' }, 1, -1), { false, ' ', width = 1 })
   eq(Component.truncate({ '一二三', '四五六' }, 7, -1), { ' ', '四五六', width = 7 })
   eq(Component.truncate({ '一二三', '四五六' }, 7, -1, '#'), { '#', '四五六', width = 7 })
 end
 T['truncate']['non-ascii right'] = function()
+  eq(Component.truncate({ '一二三', '四五六' }, 1, 1), { ' ', false, width = 1 })
   eq(Component.truncate({ '一二三', '四五六' }, 7, 1), { '一二三', ' ', width = 7 })
   eq(Component.truncate({ '一二三', '四五六' }, 7, 1, '#'), { '一二三', '#', width = 7 })
 end
@@ -93,6 +98,17 @@ T['truncate']['nested right'] = function()
     Component.truncate({ { '123' }, '四五', { '六七' }, { '八九' } }, 8, 1),
     { { '123', width = 3 }, '四五', { ' ', width = 1 }, false, width = 8 }
   )
+end
+
+T['truncate']['empty'] = function()
+  eq(Component.truncate({}, 7, 1), { width = 0 })
+  eq(Component.truncate({}, 7, -1), { width = 0 })
+end
+T['truncate']['do nothing if too short'] = function()
+  eq(Component.truncate({ '123' }, 7, 1), { '123', width = 3 })
+  eq(Component.truncate({ '123' }, 7, -1), { '123', width = 3 })
+  eq(Component.truncate({ '一二三' }, 7, 1), { '一二三', width = 6 })
+  eq(Component.truncate({ '一二三' }, 7, -1), { '一二三', width = 6 })
 end
 
 -- Component.callback ----------------------------------------------------------

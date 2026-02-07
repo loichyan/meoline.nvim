@@ -78,18 +78,18 @@ end
 ---@param fillchar? string
 ---@return __meoline_component,integer
 Component.truncate = function(component, maxwid, dir, fillchar)
-  local strwidth, truncate_str, truncate = H.strwidth, H.truncate_str, Component.truncate
+  local truncate_str, truncate = H.truncate_str, Component.truncate
 
   local from, to, step
-  if dir > 0 then
-    from, to, step = 1, #component, 1
-  elseif dir < 0 then
+  if dir < 0 then
     from, to, step = #component, 1, -1
+  elseif dir > 0 then
+    from, to, step = 1, #component, 1
   else
     error('truncate from center is not supported')
   end
 
-  -- From left to right (right to left), add each child component until we
+  -- From left to right (or right to left), add each child component until we
   -- exceed the max width.
   local width = 0
   for i = from, to, step do
@@ -97,19 +97,20 @@ Component.truncate = function(component, maxwid, dir, fillchar)
     if type(child) == 'table' then
       component[i], childwid = truncate(child, maxwid, dir, fillchar)
     elseif child then
-      local str = tostring(child)
-      childwid = strwidth(str)
-      if childwid > maxwid then
-        component[i], childwid = truncate_str(str, maxwid, dir, fillchar), maxwid
-      end
+      component[i], childwid = truncate_str(tostring(child), maxwid, dir, fillchar)
     end
 
-    maxwid, width, from = maxwid - childwid, width + childwid, from + step
-    if maxwid <= 0 then break end
-  end
-  -- Then clear all rest children since no sufficient space.
-  for i = from, to, step do
-    component[i] = false
+    if maxwid > childwid then
+      width = width + childwid
+      from, maxwid = from + step, maxwid - childwid
+    else
+      -- Clear all rest children since no sufficient space.
+      for j = from + step, to, step do
+        component[j] = false
+      end
+      width = width + maxwid
+      break
+    end
   end
 
   component.width = width -- update display width
