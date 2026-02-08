@@ -1,7 +1,7 @@
 local Component = require('meoline.internal.component')
 
 ---@class __meoline_scrollable: __meoline_scrollable_new
----@field private anchor_idx integer
+---@field private anchor integer
 ---@field private force_anchor boolean
 local Scrollable = {}
 local H = setmetatable({}, { __index = require('meoline.internal.utils') })
@@ -18,29 +18,33 @@ local H = setmetatable({}, { __index = require('meoline.internal.utils') })
 ---Maximum total width of the output components. The leftmost and rightmost
 ---component may be truncated to fit this limit.
 ---@field maxwidth? integer
----Index of an item that should not be truncated if possible. This option will
----be ignored in scroll mode.
+---Index of an item that should always be displayed and should not be truncated
+---if possible. This option will be ignored in scroll mode.
 ---@field landmark? integer
 
 ---@param opts __meoline_scrollable_new
 ---@return __meoline_scrollable
 Scrollable.new = function(opts)
-  local self = vim.tbl_extend('force', opts, { anchor_idx = 1, force_anchor = false })
+  local self = vim.tbl_extend('force', opts, {
+    anchor = 1,
+    force_anchor = false,
+  })
   return setmetatable(self, { __index = Scrollable })
 end
 
----Scrolls the viewport in the direction specified by `dir`: negative values
----to left and positive values to right. The absolute value of `dir` indicates
----how many items will be scrolled. After invoked, the instance enters scroll
----mode, which can be exited by `Scrollable.unscroll`. In scroll mode, the
----landmark item may be invisible due to the internal scroll state.
+---Scrolls the window to the direction specified by `dir`: negative values to
+---left and positive values to right. The absolute value of `dir` indicates how
+---many items will be scrolled. After invoked, the instance enters scroll mode,
+---which can be exited by `Scrollable.unscroll`. In scroll mode, the landmark
+---item may be invisible due to the internal scroll state.
 ---@param dir integer
 Scrollable.scroll = function(self, dir)
-  self.anchor_idx = self.anchor_idx + dir
+  local anchor = self.anchor + dir
+  if anchor ~= 0 then self.anchor = anchor end
   self.force_anchor = true
 end
 
----Exits the scroll mode and display the landmark item.
+---Exits the scroll mode and reveals the landmark item.
 Scrollable.unscroll = function(self) self.force_anchor = false end
 
 ---Builds components based on the scroll state.
@@ -49,7 +53,6 @@ Scrollable.unscroll = function(self) self.force_anchor = false end
 ---@return __meoline_component[]
 Scrollable.build = function(self, items, opts)
   local total, maxwid = #items, (opts or {}).maxwidth or math.huge
-  local anchor_idx = math.max(1, math.min(total, self.anchor_idx))
   if total == 0 then return {} end
 
   local add_component = function(list, idx) -- build a component and insert it
@@ -62,83 +65,107 @@ Scrollable.build = function(self, items, opts)
     return trunc
   end
 
-  -- Insert the landmark item into the center list to prevent truncation. Note
-  -- that in scroll mode, this will apply to the anchor item so that users can
-  -- see the disered items by scrolling.
-  local center, left, right = {}, {}, {}
-  local landmark = not self.force_anchor and (opts or {}).landmark or anchor_idx
-  add_component(center, landmark)
-  -- First, we insert all items between the anchor item and the landmark item.
-  -- With this approach, we can always draw the components starting from the
-  -- anchor item if there is enough space, which helps prevent unexpected
-  -- scrolling when a component is resized or when the landmark item changes.
-  local start_idx, end_idx = landmark - 1, landmark + 1
-  while maxwid > 0 and start_idx >= anchor_idx do
-    add_component(left, start_idx)
-    start_idx = start_idx - 1
-  end
-  -- Then we insert as many items as possible to fill the blank on the right of
-  -- the landmark item.
-  while maxwid > 0 and end_idx <= total do
-    add_component(right, end_idx)
-    end_idx = end_idx + 1
-  end
-  -- If there is still space on the right, we try scrolling the viewport to the
-  -- left to fill the blank.
-  local did_autoscroll
-  while maxwid > 0 and start_idx >= 1 do
-    add_component(left, start_idx)
-    did_autoscroll, start_idx = true, start_idx - 1
+  -- Determine the initial range to draw the scroll window. A positive value of
+  -- `anchor` means we should start from the left, while a negative value from
+  -- the right.
+  local anchor_dir, anchor_idx, lower_idx, upper_idx
+  if self.anchor > 0 then
+    anchor_dir, anchor_idx = -1, math.max(1, self.anchor)
+    lower_idx, upper_idx = anchor_idx, total
+  elseif self.anchor < 0 then
+    anchor_dir, anchor_idx = 1, math.min(total, self.anchor + total + 1)
+    lower_idx, upper_idx = 1, anchor_idx
+  else
+    error('corrupted scroll state')
   end
 
-  -- If there are hidden items, we need to reserve some space for the truncate
-  -- components.
+  -- Insert the landmark item into the center list to prevent truncation. Note
+  -- that in scroll mode, this will be applied to the anchor item so that users
+  -- can see the disered items by scrolling.
+  local left, center, right = {}, {}, {}
+  local landmark = not self.force_anchor and (opts or {}).landmark or anchor_idx
+  add_component(center, landmark)
+
+  -- We start drawing the scroll window from the landmark:
+  --
+  -- * First, draw toward the anchor side and stop at the anchor item. This
+  --   helps keep the scroll window stable when an item is resized or when the
+  --   landmark changes since last tick.
+  -- * Next, draw as many items as possible in the opposite direction to fill
+  --   the space on that side.
+  -- * If there is still blank, extend drawing past the anchor point to fill the
+  --   gap on the anchor side.
+  --
+  -- After the drawing loop ends, we start truncating on the last side from
+  -- which we extended items, as stored in `trunc_dir`. This helps prevent the
+  -- anchor item from being truncated.
+  local extend_dir, trunc_dir = anchor_dir, -anchor_dir
+  local start_idx, end_idx = landmark - 1, landmark + 1
+  while maxwid > 0 do
+    if extend_dir < 0 then
+      while start_idx >= lower_idx do
+        add_component(left, start_idx)
+        trunc_dir, start_idx = -1, start_idx - 1
+        if maxwid <= 0 then break end
+      end
+      lower_idx = 1 -- minimize the lower bound
+    elseif extend_dir > 0 then
+      while end_idx <= upper_idx do
+        add_component(right, end_idx)
+        trunc_dir, end_idx = 1, end_idx + 1
+        if maxwid <= 0 then break end
+      end
+      upper_idx = total -- maximize the upper bound
+    end
+
+    if end_idx - start_idx > total then break end -- stop if no more items
+    extend_dir = -extend_dir -- try again in the opposite direction
+  end
+
+  -- Reserve some space for the truncate components if there are hidden items.
   local trunc_left = start_idx >= 1 and add_trunc(self.trunc_left)
   local trunc_right = end_idx <= total and add_trunc(self.trunc_right)
 
-  -- Normally, we start truncating from the right side to avoid truncation of
-  -- the anchor item. But if we have scrolled automatically, we should start
-  -- from the left side so that users can scroll to see the truncated content of
-  -- the rightmost item.
-  local trunc_order = did_autoscroll and -1 or 1
-  for _ = 1, 2 do
+  -- If `maxwid < 0`, the total width must exceed the upper limit, so we need to
+  -- truncate leftmost (or rightmost) components until `maxwid >= 0`.
+  while maxwid < 0 do
     local list
-    -- Even if there are no hidden items on the left (or the right), we should
-    -- show the truncate component so users can click it to reveal the truncated
-    -- content since the leftmost (or rightmost) item is only partially visible.
-    if maxwid >= 0 then
-      break
-    elseif trunc_order < 0 and #left > 0 then
+    -- Even if there are no hidden items on the left (or on the right), we
+    -- should show the truncate component so that users can click it to reveal
+    -- the truncated content due to the subsequent truncating loop.
+    if trunc_dir < 0 and #left > 0 then
       list, trunc_left = left, trunc_left or add_trunc(self.trunc_left)
-    elseif trunc_order > 0 and #right > 0 then
+    elseif trunc_dir > 0 and #right > 0 then
       list, trunc_right = right, trunc_right or add_trunc(self.trunc_right)
     end
 
-    -- If `maxwid < 0`, the total width must exceed the upper limit, so we need
-    -- to truncate leftmost (or rightmost) components in `list`.
     for i = #(list or {}), 1, -1 do
       local child = list[i]
       maxwid = maxwid + Component.width(child)
       if maxwid > 0 then
-        Component.truncate(child, maxwid, trunc_order)
-        maxwid = 0
+        -- In the next tick, start drawing the scroll window from the opposite
+        -- side, since the edge item is only partially visible on this side.
+        -- This usually happens when the window is scrolled to the edge, or when
+        -- the landmark item is located at the edge.
+        Component.truncate(child, maxwid, trunc_dir)
+        anchor_dir, maxwid = -trunc_dir, 0
         break
-      elseif maxwid == 0 then
+      elseif maxwid == 0 then -- stop truncating as precisely fits
         list[i] = nil
         break
-      else
+      else -- drop and continue truncating
         list[i] = nil
       end
     end
 
-    -- Reverse the truncate direction and try again.
-    trunc_order = -trunc_order
+    if #left + #right == 0 then break end -- stop if no more items
+    trunc_dir = -trunc_dir -- try again in the opposite direction
   end
 
   -- Maintain the scroll state.
-  self.anchor_idx = did_autoscroll and anchor_idx or landmark - #left
+  self.anchor = anchor_dir < 0 and (landmark - #left) or (landmark + #right - total - 1)
 
-  -- Merge all inserted items as well as truncate components into a single list.
+  -- Merge all components into a single list.
   left[#left + 1], right[#right + 1] = trunc_left or nil, trunc_right or nil
   H.list_reverse(left) -- left-hand side items are inserted in reverse order
   return H.list_extend(left, H.list_extend(center, right))

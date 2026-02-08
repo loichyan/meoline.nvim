@@ -22,60 +22,66 @@ local new = function()
 end
 
 -- Scrollable.scroll -----------------------------------------------------------
-T['scroll to left'] = function()
-  local state, opts = new(), { maxwidth = 4, landmark = 3 }
+T['scroll'] = function()
+  local state, opts = new(), { maxwidth = 5 }
+  eq(state:build({ '12', '34', '56', '78' }, opts), out({ '12', '34', '>' }))
+  eq({ state.anchor, state.force_anchor }, { 1, false })
 
-  eq({ state.anchor_idx, state.force_anchor }, { 1, false })
-  eq(state:build({ '123', ' ', '456' }, opts), out({ '<', '456' }))
-  eq({ state.anchor_idx, state.force_anchor }, { 3, false })
-
+  -- no overflow
   state:scroll(-1)
-  eq({ state.anchor_idx, state.force_anchor }, { 2, true })
-  eq(state:build({ '123', ' ', '456' }, opts), out({ '<', ' ', '4', '>' }))
-  eq({ state.anchor_idx, state.force_anchor }, { 2, true })
-
-  state:unscroll()
-  eq({ state.anchor_idx, state.force_anchor }, { 2, false })
-  eq(state:build({ '123', ' ', '456' }, opts), out({ '<', '456' }))
-  eq({ state.anchor_idx, state.force_anchor }, { 3, false })
-
-  state:scroll(-2)
-  eq({ state.anchor_idx, state.force_anchor }, { 1, true })
-  eq(state:build({ '123', ' ', '456' }, opts), out({ '123', '>' }))
-  eq({ state.anchor_idx, state.force_anchor }, { 1, true })
-
-  state:unscroll()
-  eq({ state.anchor_idx, state.force_anchor }, { 1, false })
-  eq(state:build({ '123', ' ', '456' }, opts), out({ '<', '456' }))
-  eq({ state.anchor_idx, state.force_anchor }, { 3, false })
-end
-
-T['scroll to right'] = function()
-  local state, opts = new(), { maxwidth = 4, landmark = 1 }
-
-  eq({ state.anchor_idx, state.force_anchor }, { 1, false })
-  eq(state:build({ '123', ' ', '456' }, opts), out({ '123', '>' }))
-  eq({ state.anchor_idx, state.force_anchor }, { 1, false })
+  eq(state:build({ '12', '34', '56', '78' }, opts), out({ '12', '34', '>' }))
+  eq({ state.anchor, state.force_anchor }, { 1, true })
 
   state:scroll(1)
-  eq({ state.anchor_idx, state.force_anchor }, { 2, true })
-  eq(state:build({ '123', ' ', '456' }, opts), out({ '<', ' ', '4', '>' }))
-  eq({ state.anchor_idx, state.force_anchor }, { 2, true })
+  eq(state:build({ '12', '34', '56', '78' }, opts), out({ '<', '34', '5', '>' }))
+  eq({ state.anchor, state.force_anchor }, { 2, true })
 
-  state:unscroll()
-  eq({ state.anchor_idx, state.force_anchor }, { 2, false })
-  eq(state:build({ '123', ' ', '456' }, opts), out({ '123', '>' }))
-  eq({ state.anchor_idx, state.force_anchor }, { 1, false })
+  state:scroll(1)
+  eq(state:build({ '12', '34', '56', '78' }, opts), out({ '<', '56', '78' }))
+  eq({ state.anchor, state.force_anchor }, { 3, true })
 
-  state:scroll(2)
-  eq({ state.anchor_idx, state.force_anchor }, { 3, true })
-  eq(state:build({ '123', ' ', '456' }, opts), out({ '<', '456' }))
-  eq({ state.anchor_idx, state.force_anchor }, { 3, true })
+  -- no overflow
+  state:scroll(1)
+  eq(state:build({ '12', '34', '56', '78' }, opts), out({ '<', '56', '78' }))
+  eq({ state.anchor, state.force_anchor }, { 3, true })
 
-  state:unscroll()
-  eq({ state.anchor_idx, state.force_anchor }, { 3, false })
-  eq(state:build({ '123', ' ', '456' }, opts), out({ '123', '>' }))
-  eq({ state.anchor_idx, state.force_anchor }, { 1, false })
+  state:scroll(-1)
+  eq(state:build({ '12', '34', '56', '78' }, opts), out({ '<', '34', '5', '>' }))
+  eq({ state.anchor, state.force_anchor }, { 2, true })
+
+  state:scroll(-1)
+  eq(state:build({ '12', '34', '56', '78' }, opts), out({ '12', '34', '>' }))
+  eq({ state.anchor, state.force_anchor }, { 1, true })
+end
+
+T['autoscroll'] = function()
+  local state, opts = new(), { maxwidth = 5, landmark = 1 }
+  eq(state:build({ '12', '34', '56', '78' }, opts), out({ '12', '34', '>' }))
+  eq({ state.anchor, state.force_anchor }, { 1, false })
+
+  opts.landmark = 2
+  eq(state:build({ '12', '34', '56', '78' }, opts), out({ '12', '34', '>' }))
+  eq({ state.anchor, state.force_anchor }, { 1, false })
+
+  opts.landmark = 3
+  eq(state:build({ '12', '34', '56', '78' }, opts), out({ '<', '4', '56', '>' }))
+  eq({ state.anchor, state.force_anchor }, { -2, false })
+
+  opts.landmark = 4
+  eq(state:build({ '12', '34', '56', '78' }, opts), out({ '<', '56', '78' }))
+  eq({ state.anchor, state.force_anchor }, { -1, false })
+
+  opts.landmark = 3
+  eq(state:build({ '12', '34', '56', '78' }, opts), out({ '<', '56', '78' }))
+  eq({ state.anchor, state.force_anchor }, { -1, false })
+
+  opts.landmark = 2
+  eq(state:build({ '12', '34', '56', '78' }, opts), out({ '<', '34', '5', '>' }))
+  eq({ state.anchor, state.force_anchor }, { 2, false })
+
+  opts.landmark = 1
+  eq(state:build({ '12', '34', '56', '78' }, opts), out({ '12', '34', '>' }))
+  eq({ state.anchor, state.force_anchor }, { 1, false })
 end
 
 -- Scrollable.build ------------------------------------------------------------
@@ -98,20 +104,6 @@ T['build']['no truncation on landmark'] = function()
   eq(new():build({ '123', ' ', '456' }, { maxwidth = 1, landmark = 1 }), out({ '123', '>' }))
   eq(new():build({ '123', ' ', '456' }, { maxwidth = 1, landmark = 2 }), out({ '<', ' ', '>' }))
   eq(new():build({ '123', ' ', '456' }, { maxwidth = 1, landmark = 3 }), out({ '<', '456' }))
-end
-
-T['build']['auto scroll'] = function()
-  local state, opts = new(), { maxwidth = 7, landmark = 3 }
-  eq(state:build({ '12', '34', '56', '78' }, opts), out({ '12', '34', '56', '>' }))
-  eq({ state.anchor_idx, state.force_anchor }, { 1, false })
-
-  state:scroll(2)
-  eq(state:build({ '12', '34', '56', '78' }, opts), out({ '<', '34', '56', '78' }))
-  eq({ state.anchor_idx, state.force_anchor }, { 3, true })
-
-  state:unscroll()
-  eq(state:build({ '12', '34', '56', '78' }, opts), out({ '<', '34', '56', '78' }))
-  eq({ state.anchor_idx, state.force_anchor }, { 3, false })
 end
 
 return T
