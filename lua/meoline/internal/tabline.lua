@@ -53,15 +53,12 @@ H.make_pagetabs = function(pages)
 end
 
 H.make_buftabs = function(bufs, maxwid)
-  -- Check visibility
+  -- Update visibility
   local active_page, visible_bufs = vim.api.nvim_get_current_tabpage(), {}
+  local active_bufnr, active_idx = vim.api.nvim_get_current_buf(), nil
   for _, winid in ipairs(vim.api.nvim_tabpage_list_wins(active_page)) do
     visible_bufs[vim.api.nvim_win_get_buf(winid)] = true
   end
-
-  -- Last recently used `anchor_idx` is taken as fallback, which can prevent
-  -- surprising UI changes when the anchor buffer gets removed.
-  local active_idx, active_bufnr = nil, vim.api.nvim_get_current_buf()
   for i, buf in ipairs(bufs) do
     buf.is_active = buf.id == active_bufnr
     buf.is_visible = visible_bufs[buf.id] == true
@@ -187,26 +184,80 @@ end)
 -- Helper functions ------------------------------------------------------------
 --------------------------------------------------------------------------------
 
----Performs label selection among tabs like [easymotion].
+---Jumps to the tab specified by `which`:
+---
+--- - `<number>`, tab specified by `index_tab(which)`
+--- - `'select'`, tab selected by `select_tab()`
+---@param which integer|'select'
+Tabline.goto_tab = function(which)
+  local bufnr
+  if which == 'select' then
+    bufnr = Tabline.select_tab()
+  elseif type(which) == 'number' then
+    bufnr = Tabline.index_tab(which)
+  else
+    error('invalid selector')
+  end
+  if bufnr then vim.api.nvim_set_current_buf(bufnr) end
+end
+
+--- Closes one or more tabs specified by `which`:
+---
+--- - `<number>|'select'`, similar to `goto_tab()`
+--- - `'left'`, all tabs from the start to the currently active one
+--- - `'right'`, all tabs from the currently active one to the end
+--- - `'other'`, all tabs except the currently active one
+---@param which integer|'select'|'left'|'right'|'other'
+Tabline.close_tab = function(which)
+  if which == 'select' then
+    local bufnr = Tabline.select_tab()
+    if bufnr then Config.buf_delete(bufnr) end
+  elseif type(which) == 'number' then
+    local bufnr = Tabline.index_tab(which)
+    if bufnr then Config.buf_delete(bufnr) end
+  else
+    local dir = which == 'left' and -1
+      or which == 'right' and 1
+      or which == 'other' and 0
+      or error('invalid selector')
+    for _, buf in ipairs(H.list_bufs()) do
+      if buf.is_active then
+        if dir < 0 then break end
+        dir = 0
+      elseif dir <= 0 then
+        Config.buf_delete(buf.id)
+      end
+    end
+  end
+end
+
+---Returns to the buffer id of the tab specified by index `i`. The index must be
+---positive to count from the left, or negative from the right.
+---@return integer|nil
+Tabline.index_tab = function(i)
+  if not H.tabs or #H.tabs == 0 then return end
+  if i < 0 then
+    return H.tabs[math.max(1, i + 1 + #H.tabs)].bufnr
+  elseif i > 0 then
+    return H.tabs[math.min(#H.tabs, i)].bufnr
+  else
+    error('invalid index')
+  end
+end
+
+---Performs label selection among tabs like [easymotion], returning the buffer
+---id of the selected tab.
 ---
 ---[easymotion]: https://github.com/easymotion/vim-easymotion
----@param action 'goto'|'close'|fun(bufnr:integer) -- action on valid selection
-Tabline.select_tab = function(action)
+---@return integer|nil
+Tabline.select_tab = function()
   H.jump_mode = true
   H.redraw_tabline()
   vim.cmd.redraw() -- HACK: `getcharstr()` may cause the statusline to disappear
   local ok, ch = pcall(vim.fn.getcharstr)
   H.jump_mode = false
   H.redraw_tabline()
-
-  if ok and H.jump_labels and H.jump_labels[ch] then
-    action = action == 'goto' and vim.api.nvim_set_current_buf
-      or action == 'close' and Config.buf_delete
-      or vim.is_callable(action) and action
-      or error('invalid action')
-    action(H.jump_labels[ch])
-  end
-  H.jump_labels = nil
+  return ok and H.jump_labels and H.jump_labels[ch] or nil
 end
 
 ---@return __meoline_tabline_item[]

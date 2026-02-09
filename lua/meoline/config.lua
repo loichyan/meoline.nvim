@@ -21,15 +21,22 @@ Config.winbar_enable = function(bufnr)
 end
 
 Config.buf_delete = function(bufnr)
-  local ok, minibufrm, snacksbufdel
+  Config.buf_delete = H.default_buf_delete()
+  return Config.buf_delete(bufnr)
+end
 
-  ok, minibufrm = pcall(require, 'mini.bufremove')
-  if ok then return minibufrm.delete(bufnr, false) end
+H.default_buf_delete = function()
+  local ok, minibufremove, snacksbufdelete
 
-  ok, snacksbufdel = pcall(require, 'snacks.bufdelete')
-  if snacksbufdel then return snacksbufdel.delete({ buf = bufnr, force = false }) end
+  ok, minibufremove = pcall(require, 'mini.bufremove')
+  if ok then return minibufremove.delete end
 
-  vim.api.nvim_buf_delete(bufnr, { force = false })
+  ok, snacksbufdelete = pcall(require, 'snacks.bufdelete')
+  if snacksbufdelete then
+    return function(bufnr) snacksbufdelete.delete({ buf = bufnr }) end
+  end
+
+  return function(bufnr) return vim.api.nvim_buf_delete(bufnr or 0, {}) end
 end
 
 Config.path_open = function(path)
