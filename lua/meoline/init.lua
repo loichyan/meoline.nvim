@@ -17,6 +17,7 @@ Meoline.setup = function(opts)
 
   if opts.tabline ~= false then
     Meoline.eval_tabline = require('meoline.internal.tabline').eval
+    Meoline.select_tab = require('meoline.internal.tabline').select_tab
     vim.o.tabline = "%{%v:lua.require'meoline'.eval_tabline()%}"
   end
 

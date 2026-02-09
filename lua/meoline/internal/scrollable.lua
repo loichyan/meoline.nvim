@@ -163,9 +163,12 @@ Scrollable.build = function(self, items, opts)
   self.anchor = anchor_dir < 0 and (landmark - #left) or (landmark + #right - total - 1)
 
   -- Merge all components into a single list.
-  left[#left + 1], right[#right + 1] = trunc_left or nil, trunc_right or nil
-  H.list_reverse(left) -- left-hand side items are inserted in reverse order
-  return H.list_extend(left, H.list_extend(center, right))
+  return {
+    trunc_left,
+    -- left-hand side items are inserted in reverse order
+    H.list_extend(H.list_reverse(left), H.list_extend(center, right)),
+    trunc_right,
+  }
 end
 
 return Scrollable

@@ -68,7 +68,29 @@ H.make_buftabs = function(bufs, maxwid)
     if buf.is_active then active_idx = i end
   end
 
-  return H.getbar(active_page):build(bufs, { maxwidth = maxwid, landmark = active_idx })
+  -- Build tabs in the scroll window.
+  local buftabs = H.getbar(active_page):build(bufs, { maxwidth = maxwid, landmark = active_idx })
+  H.tabs = buftabs[2] -- Scrollable guarantees the returned layout
+
+  -- Inject a jump label to each tab in jump mode.
+  if H.jump_mode then
+    local l, jump_labels = 0, {}
+    for _, tab in ipairs(H.tabs) do
+      -- NOTE: we first use lowercase letters as labels, then uppercase, which
+      -- means it supports at most 52 tabs but should be okay for 99% of cases.
+      local s = l < 26 and string.char(97 + l) or string.char(39 + l)
+      jump_labels[s], l = tab.bufnr, l + 1
+      -- Replace the leftmost character with the jump label.
+      local label = tab[tab.label]
+      if label and Component.width(label) >= #s then
+        label.hl, label[1], label[2] = nil, { hl = 'tbl_jumplabel', s }, H.tbl_copy(label)
+        Component.truncate(label[2], Component.width(label[2]) - #s, -1)
+      end
+    end
+    H.jump_labels = jump_labels
+  end
+
+  return buftabs
 end
 
 ---@type table<integer,__meoline_scrollable>
@@ -89,7 +111,7 @@ end
 ---@return __meoline_component
 H.make_buftab = function(buf)
   local buftab, bufnr = {}, buf.id
-  buftab.on_click = { H.buftab_on_click_str, bufnr }
+  buftab.bufnr, buftab.on_click = buf.id, { H.buftab_on_click_str, bufnr }
 
   local append = function(compo) buftab[#buftab + 1] = compo end
   local section = function(compo)
@@ -100,7 +122,8 @@ H.make_buftab = function(buf)
   -----------------------
   -- buffer identifier --
   -----------------------
-  local is_active, is_visible = buf.is_active, buf.is_visible
+  local is_active = not H.jump_mode and buf.is_active -- no highlight in jump mode
+  local is_visible = not H.jump_mode and buf.is_visible
 
   local label_hl = is_active and 'tbl_active' or is_visible and 'tbl_visible' or 'tbl_hidden'
   local icon, icon_hl = Config.icon_get('file', buf.name)
@@ -109,6 +132,7 @@ H.make_buftab = function(buf)
   append({ hl = label_hl, '│' })
   section({ hl = is_visible and icon_hl or label_hl, icon })
   section({ hl = label_hl, buf.label })
+  buftab.label = #buftab -- used to inject jump label
   if vim.bo[bufnr].modified then append({ hl = info_hl, '[+]' }) end
 
   ------------------------
@@ -163,9 +187,32 @@ end)
 -- Helper functions ------------------------------------------------------------
 --------------------------------------------------------------------------------
 
+---Performs label selection among tabs like [easymotion].
+---
+---[easymotion]: https://github.com/easymotion/vim-easymotion
+---@param action 'goto'|'close'|fun(bufnr:integer) -- action on valid selection
+Tabline.select_tab = function(action)
+  H.jump_mode = true
+  H.redraw_tabline()
+  vim.cmd.redraw() -- HACK: `getcharstr()` may cause the statusline to disappear
+  local ok, ch = pcall(vim.fn.getcharstr)
+  H.jump_mode = false
+  H.redraw_tabline()
+
+  if ok and H.jump_labels and H.jump_labels[ch] then
+    action = action == 'goto' and vim.api.nvim_set_current_buf
+      or action == 'close' and Config.buf_delete
+      or vim.is_callable(action) and action
+      or error('invalid action')
+    action(H.jump_labels[ch])
+  end
+  H.jump_labels = nil
+end
+
+---@return __meoline_tabline_item[]
 H.list_bufs = function()
   if not H.listed_bufs then
-    local bufs = {} ---@type __meoline_tabline_item[]
+    local bufs = {}
     H.listed_bufs = bufs
     for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
       if vim.bo[bufnr].buflisted then
