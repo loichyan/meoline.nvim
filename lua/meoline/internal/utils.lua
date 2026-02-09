@@ -70,6 +70,20 @@ Utils.debounce = function(ms, f)
   end
 end
 
+Utils.tbl_copy = function(tbl) return Utils.tbl_merge({}, tbl) end
+Utils.tbl_merge = function(dst, tbl)
+  for k, v in pairs(tbl) do
+    dst[k] = v
+  end
+  return dst
+end
+Utils.tbl_update = function(dst, tbl)
+  for k, v in pairs(tbl) do
+    if dst[k] == nil then dst[k] = v end
+  end
+  return dst
+end
+
 Utils.list_append = function(dst, ...) return Utils.list_extend(dst, { ... }) end
 Utils.list_extend = function(dst, src)
   for i = 1, #src do

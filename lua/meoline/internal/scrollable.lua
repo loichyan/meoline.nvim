@@ -25,10 +25,7 @@ local H = setmetatable({}, { __index = require('meoline.internal.utils') })
 ---@param opts __meoline_scrollable_new
 ---@return __meoline_scrollable
 Scrollable.new = function(opts)
-  local self = vim.tbl_extend('force', opts, {
-    anchor = 1,
-    force_anchor = false,
-  })
+  local self = H.tbl_update({ anchor = 1, force_anchor = false }, opts)
   return setmetatable(self, { __index = Scrollable })
 end
 

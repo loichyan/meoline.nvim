@@ -23,7 +23,7 @@ Theme.update = function(palette)
     magenta = hl('Keyword').fg,
   }
 
-  H.palette = vim.tbl_extend('force', defaults, palette or {})
+  H.palette = H.tbl_merge(defaults, palette or {})
   H.defined_higroups = {}
 end
 
@@ -31,7 +31,7 @@ Theme.get_hl = function(name)
   if not Theme.higroups[name] then return name end
   if not H.defined_higroups[name] then
     local hiname = 'Meoline_' .. name
-    local opts = vim.deepcopy(Theme.higroups[name] or {})
+    local opts = H.tbl_copy(Theme.higroups[name] or {})
     opts.fg = opts.fg and H.palette[opts.fg] or 'NONE'
     opts.bg = opts.bg and H.palette[opts.bg] or 'NONE'
     opts.force = true
@@ -74,6 +74,7 @@ Theme.higroups = {
   tbl_activepage  = {fg='overlay',bg='orange',bold=true},
   tbl_hiddenpage  = {fg='text',bg='overlay'},
 
+  tbl_jumplabel   = {fg='red',bold=true},
   tbl_trunc       = {fg='yellow'},
 
   -- winbar

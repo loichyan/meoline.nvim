@@ -47,6 +47,16 @@ T['truncate_str']['do nothing if too short'] = function()
   eq({ Utils.truncate_str('一二三', 7, -1) }, { '一二三', 6 })
 end
 
+-- Utils.tbl_* ----------------------------------------------------------------
+T['tbl_merge'] = function()
+  eq(Utils.tbl_merge({}, { [1] = 2, c = true }), { [1] = 2, c = true })
+  eq(Utils.tbl_merge({ a = 1, c = false }, { [1] = 2, c = true }), { [1] = 2, a = 1, c = true })
+end
+T['tbl_update'] = function()
+  eq(Utils.tbl_update({}, { [1] = 2, c = false }), { [1] = 2, c = false })
+  eq(Utils.tbl_update({ a = 1, c = false }, { [1] = 2, c = true }), { [1] = 2, a = 1, c = false })
+end
+
 -- Utils.list_* ----------------------------------------------------------------
 T['list_extend'] = function()
   eq(Utils.list_extend({}, {}), {})
