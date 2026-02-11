@@ -64,19 +64,19 @@ H.make_buftabs = function(bufs, maxwid)
     buf.is_visible = visible_bufs[buf.id] == true
     if buf.is_active then active_idx = i end
   end
+  H.active_idx = active_idx -- used to support navigation
 
   -- Build tabs in the scroll window.
   local buftabs = H.getbar(active_page):build(bufs, { maxwidth = maxwid, landmark = active_idx })
-  H.tabs = buftabs[2] -- Scrollable guarantees the returned layout
 
   -- Inject a jump label to each tab in jump mode.
   if H.jump_mode then
     local l, jump_labels = 0, {}
-    for _, tab in ipairs(H.tabs) do
+    for _, tab in ipairs(buftabs[2]) do
       -- NOTE: we first use lowercase letters as labels, then uppercase, which
       -- means it supports at most 52 tabs but should be okay for 99% of cases.
       local s = l < 26 and string.char(97 + l) or string.char(39 + l)
-      jump_labels[s], l = tab.bufnr, l + 1
+      jump_labels[s], l = tab.buf.id, l + 1
       -- Replace the leftmost character with the jump label.
       local label = tab[tab.label]
       if label and Component.width(label) >= #s then
@@ -108,7 +108,7 @@ end
 ---@return __meoline_component
 H.make_buftab = function(buf)
   local buftab, bufnr = {}, buf.id
-  buftab.bufnr, buftab.on_click = buf.id, { H.buftab_on_click_str, bufnr }
+  buftab.buf, buftab.on_click = buf, { H.buftab_on_click_str, bufnr }
 
   local append = function(compo) buftab[#buftab + 1] = compo end
   local section = function(compo)
@@ -184,11 +184,18 @@ end)
 -- Helper functions ------------------------------------------------------------
 --------------------------------------------------------------------------------
 
+---Returns the buffer id of each tab, from left to right.
+---@return integer[]
+Tabline.list_tabs = function()
+  return vim.tbl_map(function(buf) return buf.id end, H.list_bufs())
+end
+
 ---Jumps to the tab specified by `which`:
 ---
 --- - `<number>`, tab specified by `index_tab(which)`
---- - `'select'`, tab selected by `select_tab()`
----@param which integer|'select'
+--- - `select`, tab selected by `select_tab()`
+--- - `left|right`, tab relative to the currently active one, multiplied by `v:count`
+---@param which integer|'select'|'left'|'right'
 Tabline.goto_tab = function(which)
   local bufnr
   if which == 'select' then
@@ -196,17 +203,21 @@ Tabline.goto_tab = function(which)
   elseif type(which) == 'number' then
     bufnr = Tabline.index_tab(which)
   else
-    error('invalid selector')
+    local offset = which == 'left' and -vim.v.count1
+      or which == 'right' and vim.v.count1
+      or error('invalid selector')
+    local bufs, active_idx = H.list_bufs(), H.active_idx
+    if bufs[active_idx] then bufnr = bufs[(active_idx + offset - 1) % #bufs + 1].id end
   end
   if bufnr then vim.api.nvim_set_current_buf(bufnr) end
 end
 
 --- Closes one or more tabs specified by `which`:
 ---
---- - `<number>|'select'`, similar to `goto_tab()`
---- - `'left'`, all tabs from the start to the currently active one
---- - `'right'`, all tabs from the currently active one to the end
---- - `'other'`, all tabs except the currently active one
+--- - `<number>|select`, similar to `goto_tab()`
+--- - `left`, all tabs from the start to the currently active one
+--- - `right`, all tabs from the currently active one to the end
+--- - `other`, all tabs except the currently active one
 ---@param which integer|'select'|'left'|'right'|'other'
 Tabline.close_tab = function(which)
   if which == 'select' then
@@ -235,11 +246,12 @@ end
 ---positive to count from the left, or negative from the right.
 ---@return integer|nil
 Tabline.index_tab = function(i)
-  if not H.tabs or #H.tabs == 0 then return end
+  local bufs = H.list_bufs()
+  if not bufs or #bufs == 0 then return end
   if i < 0 then
-    return H.tabs[math.max(1, i + 1 + #H.tabs)].bufnr
+    return bufs[math.max(1, i + 1 + #bufs)].id
   elseif i > 0 then
-    return H.tabs[math.min(#H.tabs, i)].bufnr
+    return bufs[math.min(#bufs, i)].id
   else
     error('invalid index')
   end
